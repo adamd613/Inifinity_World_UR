@@ -47,6 +47,13 @@ private:
 	int32 LastHoveredX = -1;
 	int32 LastHoveredZ = -1;
 
+	void HandleHotkeySheet();
+	void HandleHotkeyBag();
+	void HandleHotkeyQuests();
+	void HandleHotkeyWorldMap();
+	void HandleHotkeySkills();
+	void HandleHotkeyEscape();
+
 	AIWSceneBuilderActor* GetSceneBuilder() const;
 
 	UFUNCTION()

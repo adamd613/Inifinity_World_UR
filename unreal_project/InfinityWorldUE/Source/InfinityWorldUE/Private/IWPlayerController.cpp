@@ -103,13 +103,14 @@ void AIWPlayerController::BeginPlay()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
 					{
-						WeakThis->HudWidget->SetHudMode(EIWHudMode::WorldMap);
+						WeakThis->HudWidget->ToggleDrawerTab(EIWDrawerTab::Character);
+						WeakThis->HudWidget->ToggleSkillsDrawer();
 					}
 				}), 8.0f, false);
 
 				GetWorldTimerManager().SetTimer(T5, FTimerDelegate::CreateLambda([]()
 				{
-					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03_WorldMap.png");
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03_SheetAndSkills.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
 				}), 9.0f, false);
@@ -118,13 +119,14 @@ void AIWPlayerController::BeginPlay()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
 					{
-						WeakThis->HudWidget->SetHudMode(EIWHudMode::CampSanctuary);
+						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
+						WeakThis->HudWidget->SetHudMode(EIWHudMode::ForgeAdventure);
 					}
 				}), 9.8f, false);
 
 				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
 				{
-					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Camp.png");
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Forge.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
 				}), 10.8f, false);
@@ -173,6 +175,60 @@ void AIWPlayerController::SetupInputComponent()
 	if (InputComponent)
 	{
 		InputComponent->BindAction(TEXT("IW_SelectOrMove"), IE_Pressed, this, &AIWPlayerController::HandleSelectOrMove);
+		InputComponent->BindKey(EKeys::C, IE_Pressed, this, &AIWPlayerController::HandleHotkeySheet);
+		InputComponent->BindKey(EKeys::I, IE_Pressed, this, &AIWPlayerController::HandleHotkeyBag);
+		InputComponent->BindKey(EKeys::J, IE_Pressed, this, &AIWPlayerController::HandleHotkeyQuests);
+		InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AIWPlayerController::HandleHotkeyWorldMap);
+		InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AIWPlayerController::HandleHotkeySkills);
+		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AIWPlayerController::HandleHotkeyEscape);
+	}
+}
+
+void AIWPlayerController::HandleHotkeySheet()
+{
+	if (HudWidget.IsValid() && !HudWidget->IsTextInputFocused())
+	{
+		HudWidget->ToggleDrawerTab(EIWDrawerTab::Character);
+	}
+}
+
+void AIWPlayerController::HandleHotkeyBag()
+{
+	if (HudWidget.IsValid() && !HudWidget->IsTextInputFocused())
+	{
+		HudWidget->ToggleDrawerTab(EIWDrawerTab::Inventory);
+	}
+}
+
+void AIWPlayerController::HandleHotkeyQuests()
+{
+	if (HudWidget.IsValid() && !HudWidget->IsTextInputFocused())
+	{
+		HudWidget->ToggleDrawerTab(EIWDrawerTab::Quests);
+	}
+}
+
+void AIWPlayerController::HandleHotkeyWorldMap()
+{
+	if (HudWidget.IsValid() && !HudWidget->IsTextInputFocused())
+	{
+		HudWidget->ToggleWorldMap();
+	}
+}
+
+void AIWPlayerController::HandleHotkeySkills()
+{
+	if (HudWidget.IsValid() && !HudWidget->IsTextInputFocused())
+	{
+		HudWidget->ToggleSkillsDrawer();
+	}
+}
+
+void AIWPlayerController::HandleHotkeyEscape()
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->CloseActiveOverlayOrDrawer();
 	}
 }
 

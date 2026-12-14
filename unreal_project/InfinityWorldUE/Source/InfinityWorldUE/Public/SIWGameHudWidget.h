@@ -87,6 +87,12 @@ public:
 	void HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme);
 	void SetHudMode(EIWHudMode NewMode);
 	bool IsCreatorOpen() const { return CurrentMode != EIWHudMode::Playing; }
+	void ToggleDrawerTab(EIWDrawerTab Tab);
+	void ToggleWorldMap();
+	void ToggleCamp();
+	void ToggleSkillsDrawer();
+	void CloseActiveOverlayOrDrawer();
+	bool IsTextInputFocused() const;
 
 private:
 	TWeakObjectPtr<UIWGameBridgeSubsystem> BridgeWeak;
@@ -239,6 +245,11 @@ private:
 	TSharedPtr<SButton> SkillsToggleBtn;
 	TSharedPtr<SBorder> SkillsDrawerRoot;
 	TSharedPtr<SVerticalBox> SkillsDrawerListBox;
+	TSharedPtr<SButton> SkillCatAllBtn;
+	TSharedPtr<SButton> SkillCatSocialBtn;
+	TSharedPtr<SButton> SkillCatExploreBtn;
+	TSharedPtr<SButton> SkillCatPhysicalBtn;
+	TSharedPtr<SButton> SkillCatLoreBtn;
 	bool bSkillsDrawerOpen = false;
 	FString ActiveSkillCategory = TEXT("all");
 	TSharedPtr<SEditableTextBox> WorldMapCustomRealmInput;

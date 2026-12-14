@@ -1332,6 +1332,10 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 		LabelComp->SetHorizontalAlignment(EHTA_Center);
 		LabelComp->SetVerticalAlignment(EVRTA_TextCenter);
 		LabelComp->SetWorldSize(21.0f);
+		LabelComp->SetCastShadow(false);
+		UMaterialInterface* ExitTextMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/UnlitText.UnlitText"));
+		if (!ExitTextMat) ExitTextMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/DefaultTextMaterialTranslucent.DefaultTextMaterialTranslucent"));
+		if (ExitTextMat) LabelComp->SetTextMaterial(ExitTextMat);
 		const FString ExitTitle = Exit.Label.IsEmpty() ? TEXT("Passage") : Exit.Label;
 		const FString LabelText = Exit.LeadsTo.IsEmpty()
 			? FString::Printf(TEXT("%s %s"), Exit.bLocked ? TEXT("[LOCKED]") : TEXT("[EXIT]"), *ExitTitle)
@@ -1855,10 +1859,13 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 	LabelComp->SetVerticalAlignment(EVRTA_TextBottom);
 	LabelComp->SetWorldSize(22.0f);
 	LabelComp->SetCastShadow(false);
+	UMaterialInterface* UnitTextMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/UnlitText.UnlitText"));
+	if (!UnitTextMat) UnitTextMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/DefaultTextMaterialTranslucent.DefaultTextMaterialTranslucent"));
+	if (UnitTextMat) LabelComp->SetTextMaterial(UnitTextMat);
 	LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *Ent.Name, Ent.Hp, Ent.MaxHp)));
 	const FColor LabelColor = (Ent.Faction == TEXT("party"))
-		? FColor(250, 232, 165)
-		: (Ent.Faction == TEXT("npc") ? FColor(135, 250, 195) : FColor(255, 115, 105));
+		? FColor(255, 236, 168)
+		: (Ent.Faction == TEXT("npc") ? FColor(145, 255, 200) : FColor(255, 118, 108));
 	LabelComp->SetTextRenderColor(LabelColor);
 	SpawnedComponents.Add(LabelComp);
 	OverheadLabels.Add(LabelComp);

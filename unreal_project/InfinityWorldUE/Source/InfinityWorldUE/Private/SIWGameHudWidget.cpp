@@ -713,6 +713,10 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 									]
 								]
 							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+							[
+								SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+							]
 
 							// Saved Custom Prompts Shelf
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
@@ -1344,6 +1348,10 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 								[ SNew(STextBlock).Text(FText::FromString(TEXT("Back"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText)) ]
 							]
 						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+						[
+							SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+						]
 
 						// 6 Navigation Tabs Bar
 						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
@@ -1495,7 +1503,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Character)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Sheet")))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Sheet [C]")))
 							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
@@ -1505,7 +1513,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Inventory)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Bag")))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Bag [I]")))
 							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
@@ -1515,7 +1523,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Quests)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Quests")))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Quests [J]")))
 							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
@@ -1535,7 +1543,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.ButtonStyle(&ArcaneActionButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("World Map")))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Map [M]")))
 							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.90f, 1.00f, 1.0f)))
 						]
 					]
@@ -1666,8 +1674,8 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 				.VAlign(VAlign_Top)
 				[
 					SNew(SBox)
-					.WidthOverride(272.0f)
-					.MaxDesiredHeight(400.0f)
+					.WidthOverride(294.0f)
+					.MaxDesiredHeight(440.0f)
 					[
 						SNew(SBorder)
 						.BorderImage(ObsidianPanelBrush.Get())
@@ -1798,27 +1806,27 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 								]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
 								[
-									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("all")))
+									SAssignNew(SkillCatAllBtn, SButton).ButtonStyle(&PillSelectedButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("all")))
 									[ SNew(STextBlock).Text(FText::FromString(TEXT("All (17)"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 								]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
 								[
-									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("social")))
+									SAssignNew(SkillCatSocialBtn, SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("social")))
 									[ SNew(STextBlock).Text(FText::FromString(TEXT("Social"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 								]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
 								[
-									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("exploration")))
+									SAssignNew(SkillCatExploreBtn, SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("exploration")))
 									[ SNew(STextBlock).Text(FText::FromString(TEXT("Explore"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 								]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
 								[
-									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("physical")))
+									SAssignNew(SkillCatPhysicalBtn, SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("physical")))
 									[ SNew(STextBlock).Text(FText::FromString(TEXT("Physical"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 								]
 								+ SHorizontalBox::Slot().AutoWidth()
 								[
-									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("knowledge")))
+									SAssignNew(SkillCatLoreBtn, SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("knowledge")))
 									[ SNew(STextBlock).Text(FText::FromString(TEXT("Lore"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 								]
 							]
@@ -2062,7 +2070,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
 								[
 									SAssignNew(SkillsToggleBtn, SButton).ButtonStyle(&VioletActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnToggleSkillsDrawerClicked)
-									[ SNew(STextBlock).Text(FText::FromString(TEXT("Skills (d20)"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.78f, 1.00f, 1.0f))) ]
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Skills [K]"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.78f, 1.00f, 1.0f))) ]
 								]
 								+ SHorizontalBox::Slot().AutoWidth()
 								[
@@ -2691,6 +2699,7 @@ void SIWGameHudWidget::RefreshAll()
 					.Text(FText::FromString(FString::Printf(TEXT("%s%s"), bSelected ? TEXT("★ ") : TEXT(""), *Ent.Name)))
 					.Font(MakeHudFont(true, 10))
 					.ColorAndOpacity(FSlateColor(NameCol))
+					.AutoWrapText(true)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
@@ -2698,6 +2707,7 @@ void SIWGameHudWidget::RefreshAll()
 					.Text(FText::FromString(RoleLabel))
 					.Font(MakeHudFont(false, 9))
 					.ColorAndOpacity(FSlateColor(FLinearColor(0.72f, 0.76f, 0.84f, 1.0f)))
+					.AutoWrapText(true)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 3.0f, 0.0f, 2.0f))
 				[
@@ -4426,34 +4436,77 @@ void SIWGameHudWidget::RefreshDrawerContents()
 				.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText))
 			]
 		];
-		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))[ HeaderRow ];
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))[ HeaderRow ];
 
-		auto AddAttrPair = [this, &GoldText, &IvoryText](const FString& L1, const FString& V1, const FString& L2, const FString& V2)
-		{
-			DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 2.0f))
+		const float SheetHpPct = Hero->MaxHp > 0 ? FMath::Clamp(static_cast<float>(Hero->Hp) / static_cast<float>(Hero->MaxHp), 0.0f, 1.0f) : 0.0f;
+		const int32 SheetXpGoal = FMath::Max(1, Hero->Level) * 100;
+		const float SheetXpPct = FMath::Clamp(static_cast<float>(Hero->Xp) / static_cast<float>(SheetXpGoal), 0.0f, 1.0f);
+
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
+		[
+			SNew(SBox).HeightOverride(7.0f)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+				SNew(SProgressBar).Percent(SheetHpPct).FillColorAndOpacity(FLinearColor(0.22f, 0.80f, 0.44f, 1.0f))
+			]
+		];
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+		[
+			SNew(SBox).HeightOverride(3.0f)
+			[
+				SNew(SProgressBar).Percent(SheetXpPct).FillColorAndOpacity(FLinearColor(0.92f, 0.74f, 0.28f, 0.92f))
+			]
+		];
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[
+			SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+		];
+
+		auto MakeAttrTile = [this, &GoldText, &IvoryText, &MutedText](const FString& Code, int32 Score) -> TSharedRef<SWidget>
+		{
+			const int32 Mod = FMath::FloorToInt(static_cast<float>(Score - 10) * 0.5f);
+			const FString ModStr = Mod >= 0 ? FString::Printf(TEXT("+%d"), Mod) : FString::Printf(TEXT("%d"), Mod);
+			return SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(8.0f, 6.0f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(8.0f, 5.0f))
-					[
-						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s:  %s"), *L1, *V1)))
-						.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
-					]
+					SNew(STextBlock).Text(FText::FromString(Code))
+					.Font(MakeTitleFont(8, false)).ColorAndOpacity(FSlateColor(GoldText))
 				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 1.0f))
 				[
-					SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(8.0f, 5.0f))
-					[
-						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s:  %s"), *L2, *V2)))
-						.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
-					]
+					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d"), Score)))
+					.Font(MakeTitleFont(14, true)).ColorAndOpacity(FSlateColor(IvoryText))
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(ModStr))
+					.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(Mod >= 0 ? FLinearColor(0.45f, 0.90f, 0.60f, 1.0f) : MutedText))
 				]
 			];
 		};
-		AddAttrPair(TEXT("MGT"), FormatAttrMod(Hero->Might), TEXT("AGI"), FormatAttrMod(Hero->Agility));
-		AddAttrPair(TEXT("RES"), FormatAttrMod(Hero->Resilience), TEXT("INT"), FormatAttrMod(Hero->Intellect));
-		AddAttrPair(TEXT("AWR"), FormatAttrMod(Hero->Awareness), TEXT("PRE"), FormatAttrMod(Hero->Presence));
+
+		TSharedRef<SWidget> T_Mgt = MakeAttrTile(TEXT("MGT"), Hero->Might);
+		TSharedRef<SWidget> T_Agi = MakeAttrTile(TEXT("AGI"), Hero->Agility);
+		TSharedRef<SWidget> T_Res = MakeAttrTile(TEXT("RES"), Hero->Resilience);
+		TSharedRef<SWidget> T_Int = MakeAttrTile(TEXT("INT"), Hero->Intellect);
+		TSharedRef<SWidget> T_Awr = MakeAttrTile(TEXT("AWR"), Hero->Awareness);
+		TSharedRef<SWidget> T_Pre = MakeAttrTile(TEXT("PRE"), Hero->Presence);
+
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))[ T_Mgt ]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(2.0f, 0.0f, 2.0f, 0.0f))[ T_Agi ]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))[ T_Res ]
+		];
+		DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))[ T_Int ]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(2.0f, 0.0f, 2.0f, 0.0f))[ T_Awr ]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))[ T_Pre ]
+		];
 
 		if (Hero->Conditions.Num() > 0)
 		{
@@ -4476,14 +4529,25 @@ void SIWGameHudWidget::RefreshDrawerContents()
 				SNew(STextBlock).Text(FText::FromString(TEXT("KNOWN ABILITIES")))
 				.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
 			];
+			TSharedRef<SWrapBox> AbilWrap = SNew(SWrapBox).UseAllottedSize(true);
 			for (const FString& Abil : Hero->Abilities)
 			{
-				DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 1.5f))
-				[
-					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("• %s"), *FormatDisplayLabel(Abil))))
-					.Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(IvoryText)).AutoWrapText(true)
-				];
+				TSharedRef<SWidget> AbilChip = SNew(SBox)
+					.Padding(FMargin(0.0f, 2.0f, 5.0f, 2.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&PillSelectedButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnClassAbilityClicked, Abil)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(FormatDisplayLabel(Abil)))
+							.Font(MakeHudFont(true, 8))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+					];
+				AbilWrap->AddSlot()[ AbilChip ];
 			}
+			DrawerContentBox->AddSlot().AutoHeight()[ AbilWrap ];
 		}
 	}
 	else if (ActiveDrawerTab == EIWDrawerTab::Inventory)
@@ -4771,6 +4835,12 @@ int32 SIWGameHudWidget::GetSkillAttributeMod(const FIWEntity* Hero, const FStrin
 
 void SIWGameHudWidget::RebuildSkillsDrawer()
 {
+	if (SkillCatAllBtn.IsValid()) SkillCatAllBtn->SetButtonStyle(ActiveSkillCategory == TEXT("all") ? &PillSelectedButtonStyle : &GhostButtonStyle);
+	if (SkillCatSocialBtn.IsValid()) SkillCatSocialBtn->SetButtonStyle(ActiveSkillCategory == TEXT("social") ? &PillSelectedButtonStyle : &GhostButtonStyle);
+	if (SkillCatExploreBtn.IsValid()) SkillCatExploreBtn->SetButtonStyle(ActiveSkillCategory == TEXT("exploration") ? &PillSelectedButtonStyle : &GhostButtonStyle);
+	if (SkillCatPhysicalBtn.IsValid()) SkillCatPhysicalBtn->SetButtonStyle(ActiveSkillCategory == TEXT("physical") ? &PillSelectedButtonStyle : &GhostButtonStyle);
+	if (SkillCatLoreBtn.IsValid()) SkillCatLoreBtn->SetButtonStyle(ActiveSkillCategory == TEXT("knowledge") ? &PillSelectedButtonStyle : &GhostButtonStyle);
+
 	if (!SkillsDrawerListBox.IsValid()) return;
 	SkillsDrawerListBox->ClearChildren();
 
@@ -5136,4 +5206,80 @@ FReply SIWGameHudWidget::OnReturnToAdventureClicked()
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
 	SetHudMode(EIWHudMode::Playing);
 	return FReply::Handled();
+}
+
+void SIWGameHudWidget::ToggleDrawerTab(EIWDrawerTab Tab)
+{
+	if (CurrentMode != EIWHudMode::Playing) return;
+	OnToggleDrawerTab(Tab);
+}
+
+void SIWGameHudWidget::ToggleWorldMap()
+{
+	if (CurrentMode == EIWHudMode::WorldMap)
+	{
+		SetHudMode(EIWHudMode::Playing);
+	}
+	else if (CurrentMode == EIWHudMode::Playing)
+	{
+		OnOpenWorldMapClicked();
+	}
+}
+
+void SIWGameHudWidget::ToggleCamp()
+{
+	if (CurrentMode == EIWHudMode::CampSanctuary)
+	{
+		SetHudMode(EIWHudMode::Playing);
+	}
+	else if (CurrentMode == EIWHudMode::Playing)
+	{
+		OnOpenCampClicked();
+	}
+}
+
+void SIWGameHudWidget::ToggleSkillsDrawer()
+{
+	if (CurrentMode != EIWHudMode::Playing) return;
+	OnToggleSkillsDrawerClicked();
+}
+
+void SIWGameHudWidget::CloseActiveOverlayOrDrawer()
+{
+	if (bSkillsDrawerOpen)
+	{
+		bSkillsDrawerOpen = false;
+		if (SkillsDrawerRoot.IsValid()) SkillsDrawerRoot->SetVisibility(EVisibility::Collapsed);
+		if (SkillsToggleBtn.IsValid()) SkillsToggleBtn->SetButtonStyle(&VioletActionButtonStyle);
+	}
+	if (ActiveDrawerTab != EIWDrawerTab::None)
+	{
+		ActiveDrawerTab = EIWDrawerTab::None;
+		RefreshDrawerContents();
+	}
+	if (CurrentMode == EIWHudMode::WorldMap || CurrentMode == EIWHudMode::CampSanctuary)
+	{
+		SetHudMode(EIWHudMode::Playing);
+	}
+	else if (CurrentMode == EIWHudMode::ForgeAdventure || CurrentMode == EIWHudMode::CharacterCreator || CurrentMode == EIWHudMode::HeroVault || CurrentMode == EIWHudMode::SavedGames || CurrentMode == EIWHudMode::RulesCodex || CurrentMode == EIWHudMode::ApiKeySetup)
+	{
+		OnCloseSubModalClicked();
+	}
+}
+
+bool SIWGameHudWidget::IsTextInputFocused() const
+{
+	auto CheckFocus = [](const TSharedPtr<SWidget>& WidgetPtr) -> bool
+	{
+		return WidgetPtr.IsValid() && (WidgetPtr->HasKeyboardFocus() || WidgetPtr->HasFocusedDescendants());
+	};
+	return CheckFocus(ActionInputBox)
+		|| CheckFocus(WorldMapCustomRealmInput)
+		|| CheckFocus(ForgePremiseInput)
+		|| CheckFocus(ForgeTitleInput)
+		|| CheckFocus(HeroNameInput)
+		|| CheckFocus(BioInput)
+		|| CheckFocus(PremiseTextInput)
+		|| CheckFocus(ModalApiKeyInput)
+		|| CheckFocus(ApiKeyInput);
 }
