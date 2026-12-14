@@ -72,4 +72,7 @@ private:
 
 	UFUNCTION()
 	void HandleDiceRollReceived(const FIWRollRecord& Roll);
+
+	UFUNCTION()
+	void HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme);
 };

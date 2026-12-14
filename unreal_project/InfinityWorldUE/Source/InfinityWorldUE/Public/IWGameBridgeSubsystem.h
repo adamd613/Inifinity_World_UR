@@ -20,6 +20,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnEntityMoved, const FString&,
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnEntityActionTriggered, const FString&, EntityId, const FString&, ActionType, int32, TargetX, int32, TargetZ);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnHealthChecked, bool, bOk, const FString&, RawResponse);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnDiceRollReceived, const FIWRollRecord&, Roll);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnPremiseGenerated, const FString&, Title, const FString&, Text, const FString&, Theme);
 
 /**
  * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
@@ -123,6 +124,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Dice")
 	FIWOnDiceRollReceived OnDiceRollReceived;
 
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnPremiseGenerated OnPremiseGenerated;
+
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
 	void CheckHealth();
 
@@ -143,6 +147,12 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
 	void StartCustomCampaign(const FIWHeroCreationSpec& Spec);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void RequestGeneratePremise(const FString& CurrentPrompt, const FString& Style = TEXT("standard"));
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Bridge")
+	static FString DetectThemeFromPremiseText(const FString& Text, const FString& Title);
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
 	void SendDMAction(const FString& PayloadJson);
@@ -213,6 +223,27 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Saves")
 	bool HasAnySaveSlot() const;
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Saves")
+	int32 CountSaveSlots() const;
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	TArray<FIWSavedPremise> LoadSavedPremises() const;
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	void SaveCustomPremise(const FIWSavedPremise& Premise);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	void DeleteCustomPremise(const FString& PremiseId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	TArray<FIWHeroCreationSpec> LoadVaultHeroes() const;
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	void SaveHeroToVault(const FIWHeroCreationSpec& Hero);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	void DeleteVaultHero(const FString& HeroId);
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Voice")
 	void RequestNarrationAudio(const FString& Text);

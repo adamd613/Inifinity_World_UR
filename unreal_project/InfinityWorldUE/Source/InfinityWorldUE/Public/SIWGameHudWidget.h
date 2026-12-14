@@ -13,6 +13,7 @@ class UIWGameBridgeSubsystem;
 class SVerticalBox;
 class SScrollBox;
 class SHorizontalBox;
+class SWrapBox;
 class SEditableTextBox;
 class SMultiLineEditableTextBox;
 class STextBlock;
@@ -25,9 +26,23 @@ struct FSlateBrush;
 enum class EIWHudMode : uint8
 {
 	Landing,
+	ForgeAdventure,
 	CharacterCreator,
+	HeroVault,
+	SavedGames,
+	RulesCodex,
 	ApiKeySetup,
 	Playing
+};
+
+enum class EIWCreatorTab : uint8
+{
+	Class,
+	Race,
+	Origin,
+	Traits,
+	Attributes,
+	Appearance
 };
 
 enum class EIWDrawerTab : uint8
@@ -59,6 +74,7 @@ public:
 	void SetStatusBanner(const FString& StatusText);
 	void SetHealthStatus(bool bOnline);
 	void ShowDiceRollBanner(const FIWRollRecord& Roll);
+	void HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme);
 	void SetHudMode(EIWHudMode NewMode);
 	bool IsCreatorOpen() const { return CurrentMode != EIWHudMode::Playing; }
 
@@ -103,7 +119,11 @@ private:
 
 	// Top-level mode containers
 	TSharedPtr<SWidget> LandingRoot;
+	TSharedPtr<SWidget> ForgeAdventureRoot;
 	TSharedPtr<SWidget> CreatorRoot;
+	TSharedPtr<SWidget> HeroVaultRoot;
+	TSharedPtr<SWidget> SavedGamesRoot;
+	TSharedPtr<SWidget> RulesCodexRoot;
 	TSharedPtr<SWidget> ApiKeyRoot;
 	TSharedPtr<SWidget> PlayingRoot;
 
@@ -112,7 +132,26 @@ private:
 	TSharedPtr<STextBlock> LandingVoiceText;
 	TSharedPtr<STextBlock> LandingMusicText;
 	TSharedPtr<STextBlock> LandingApiKeyBtnText;
+	TSharedPtr<STextBlock> LandingSavedCountText;
+	TSharedPtr<STextBlock> LandingVaultCountText;
+	TSharedPtr<STextBlock> LandingContinueSummaryText;
 	TSharedPtr<SButton> ContinueSaveBtn;
+
+	// Forge Adventure Modal widgets
+	FString ActiveSavedPremiseId;
+	FString SelectedVaultChampionId;
+	TSharedPtr<SWrapBox> ForgeSavedPromptsBox;
+	TSharedPtr<SMultiLineEditableTextBox> ForgePremiseInput;
+	TSharedPtr<SEditableTextBox> ForgeTitleInput;
+	TSharedPtr<STextBlock> ForgeDmSensesText;
+	TSharedPtr<STextBlock> ForgeLevelDescText;
+	TSharedPtr<SWrapBox> ForgeVaultChampionsBox;
+	TSharedPtr<STextBlock> ForgeEmbarkBtnText;
+	TMap<int32, TSharedPtr<SButton>> ForgeLevelButtons;
+
+	// Hero Vault & Saved Games Modal boxes
+	TSharedPtr<SVerticalBox> HeroVaultListBox;
+	TSharedPtr<SVerticalBox> SavedGamesListBox;
 
 	// API Key Onboarding Modal widgets
 	TSharedPtr<SEditableTextBox> ModalApiKeyInput;
@@ -152,15 +191,22 @@ private:
 	TSharedPtr<SHorizontalBox> ClassAbilitiesRowBox;
 	TSharedPtr<SEditableTextBox> ActionInputBox;
 
-	// 2-Column Character & Realm Creator widgets
+	// 2-Column 6-Tab Character & Realm Creator widgets
 	FIWHeroCreationSpec DraftSpec;
+	EIWCreatorTab ActiveCreatorTab = EIWCreatorTab::Class;
+	int32 CreatorPointsRemaining = 4;
 	TSharedPtr<SImage> CreatorPortraitImage;
 	TSharedPtr<FSlateBrush> CreatorPortraitBrush;
 	TSharedPtr<STextBlock> CreatorHeroPreviewNameText;
 	TSharedPtr<STextBlock> CreatorBuildPreviewText;
 	TSharedPtr<STextBlock> CreatorClassDescText;
+	TSharedPtr<STextBlock> CreatorStatsSummaryText;
 	TSharedPtr<STextBlock> CreatorRealmBadgeText;
+	TSharedPtr<STextBlock> CreatorPremiseSummaryText;
+	TSharedPtr<SVerticalBox> CreatorTabContentBox;
+	TMap<EIWCreatorTab, TSharedPtr<SButton>> CreatorTabButtons;
 	TSharedPtr<SEditableTextBox> HeroNameInput;
+	TSharedPtr<SMultiLineEditableTextBox> BioInput;
 	TSharedPtr<SMultiLineEditableTextBox> PremiseTextInput;
 	TSharedPtr<SEditableTextBox> ApiKeyInput;
 
@@ -174,8 +220,16 @@ private:
 	FSlateFontInfo MakeSerifFont(int32 Size) const;
 	static FString FormatDisplayLabel(const FString& Raw);
 	static FString GetArchetypeBlurb(const FString& Archetype);
+	static void GetBaseAttributesForClass(const FString& Archetype, int32 OutAttrs[6]);
+	static void GetRacialBonuses(const FString& Race, int32 OutBonuses[6]);
+	void ComputeFinalAttributes(int32 OutFinal[6]) const;
+	void ResetAttributesForClass(const FString& Archetype);
 	TSharedPtr<FSlateBrush> GetOrCreateBrushForEntity(const FIWEntity& Ent);
 	void RefreshCreatorVisuals();
+	void RebuildCreatorTabContent();
+	void RebuildForgeContents();
+	void RebuildHeroVaultContents();
+	void RebuildSavedGamesContents();
 	void RefreshInitiativeBar();
 	void RefreshDrawerContents();
 	static FString FormatAttrMod(int32 Score);
@@ -187,8 +241,42 @@ private:
 	FReply OnLoadSlotClicked(int32 SlotIndex);
 	FReply OnEndTurnClicked();
 
+	// Forge Adventure Handlers
+	FReply OnOpenForgeClicked();
+	FReply OnCloseForgeClicked();
+	FReply OnForgeRandomPromptClicked(FString Style);
+	FReply OnForgeEnhancePromptClicked();
+	FReply OnForgeSavePromptClicked();
+	FReply OnForgeQuickPlayClicked();
+	FReply OnForgeEmbarkClicked();
+	FReply OnForgeSelectLevel(int32 Level);
+	FReply OnForgeSelectSavedPremise(FIWSavedPremise Premise);
+	FReply OnForgeDeleteSavedPremise(FString PremiseId);
+	FReply OnForgeNewBlankPrompt();
+	FReply OnForgeSelectChampion(FString HeroId);
+	void OnForgePremiseChanged(const FText& NewText);
+	void OnForgeTitleChanged(const FText& NewText);
+
+	// Sub-modal Handlers (Hero Vault, Saved Games, Rules Codex)
+	FReply OnOpenHeroVaultClicked();
+	FReply OnOpenSavedGamesClicked();
+	FReply OnOpenRulesCodexClicked();
+	FReply OnCloseSubModalClicked();
+	FReply OnLoadHeroFromVault(FIWHeroCreationSpec Hero, bool bGoToForge);
+	FReply OnDeleteHeroFromVault(FString HeroId);
+
+	// 6-Tab Hero Creator Handlers
 	FReply OnOpenCreatorClicked();
 	FReply OnCloseCreatorClicked();
+	FReply OnBackToForgeClicked();
+	FReply OnSelectCreatorTab(EIWCreatorTab Tab);
+	FReply OnRollRandomHeroClicked();
+	FReply OnRollRandomNameClicked();
+	FReply OnSelectPronouns(FString NewPronouns);
+	FReply OnToggleTrait(FString TraitId);
+	FReply OnAdjustAttribute(int32 AttrIndex, int32 Delta);
+	FReply OnSelectAppearanceOption(FString Category, FString Value);
+	void OnBioChanged(const FText& NewText);
 	FReply OnOpenApiKeyModalClicked();
 	FReply OnCloseApiKeyModalClicked();
 	FReply OnLaunchGoogleAIStudioClicked();

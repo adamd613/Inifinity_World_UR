@@ -258,24 +258,153 @@ void UIWGameBridgeSubsystem::StartCustomCampaign(const FIWHeroCreationSpec& Spec
 	TSharedRef<FJsonObject> RootObj = MakeShared<FJsonObject>();
 	TSharedRef<FJsonObject> CharObj = MakeShared<FJsonObject>();
 	CharObj->SetStringField(TEXT("name"), Spec.HeroName.IsEmpty() ? TEXT("Brannoc Ironvow") : Spec.HeroName);
+	CharObj->SetStringField(TEXT("pronouns"), Spec.Pronouns.IsEmpty() ? TEXT("they/them") : Spec.Pronouns);
 	CharObj->SetStringField(TEXT("archetype"), Spec.Archetype.IsEmpty() ? TEXT("vanguard") : Spec.Archetype.ToLower());
 	CharObj->SetStringField(TEXT("race"), Spec.Race.IsEmpty() ? TEXT("human") : Spec.Race.ToLower());
 	CharObj->SetStringField(TEXT("origin"), Spec.Origin.IsEmpty() ? TEXT("exiled_noble") : Spec.Origin.ToLower());
+	if (!Spec.Bio.IsEmpty())
+	{
+		CharObj->SetStringField(TEXT("bio"), Spec.Bio);
+	}
+
+	TArray<TSharedPtr<FJsonValue>> TraitVals;
+	for (const FString& T : Spec.Traits)
+	{
+		if (!T.IsEmpty())
+		{
+			TraitVals.Add(MakeShared<FJsonValueString>(T));
+		}
+	}
+	CharObj->SetArrayField(TEXT("traits"), TraitVals);
+
+	TSharedRef<FJsonObject> AttrObj = MakeShared<FJsonObject>();
+	AttrObj->SetNumberField(TEXT("might"), Spec.Might);
+	AttrObj->SetNumberField(TEXT("agility"), Spec.Agility);
+	AttrObj->SetNumberField(TEXT("resilience"), Spec.Resilience);
+	AttrObj->SetNumberField(TEXT("intellect"), Spec.Intellect);
+	AttrObj->SetNumberField(TEXT("awareness"), Spec.Awareness);
+	AttrObj->SetNumberField(TEXT("presence"), Spec.Presence);
+	CharObj->SetObjectField(TEXT("attributes"), AttrObj);
+
+	TSharedRef<FJsonObject> AppObj = MakeShared<FJsonObject>();
+	AppObj->SetStringField(TEXT("armorTheme"), Spec.ArmorTheme.IsEmpty() ? TEXT("medieval") : Spec.ArmorTheme);
+	AppObj->SetStringField(TEXT("bodyType"), Spec.BodyType.IsEmpty() ? TEXT("average") : Spec.BodyType);
+	AppObj->SetStringField(TEXT("weaponStyle"), Spec.WeaponStyle.IsEmpty() ? TEXT("sword_shield") : Spec.WeaponStyle);
+	AppObj->SetStringField(TEXT("headgear"), Spec.Headgear.IsEmpty() ? TEXT("none") : Spec.Headgear);
+	CharObj->SetObjectField(TEXT("appearance"), AppObj);
+
 	RootObj->SetObjectField(TEXT("character"), CharObj);
 
 	TSharedRef<FJsonObject> PremiseObj = MakeShared<FJsonObject>();
 	PremiseObj->SetStringField(TEXT("id"), TEXT("ue5_custom"));
-	PremiseObj->SetStringField(TEXT("title"), Spec.PremiseTitle.IsEmpty() ? TEXT("Chronicle of the Rift") : Spec.PremiseTitle);
+	PremiseObj->SetStringField(TEXT("title"), Spec.PremiseTitle.IsEmpty() ? TEXT("") : Spec.PremiseTitle);
 	PremiseObj->SetStringField(TEXT("theme"), Spec.PremiseTheme.IsEmpty() ? TEXT("premise_driven") : Spec.PremiseTheme.ToLower());
 	PremiseObj->SetStringField(TEXT("text"), Spec.PremiseText);
+	PremiseObj->SetNumberField(TEXT("startingLevel"), FMath::Clamp(Spec.StartingLevel, 1, 8));
 	RootObj->SetObjectField(TEXT("premisePreset"), PremiseObj);
 
 	FString JsonStr;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonStr);
 	FJsonSerializer::Serialize(RootObj, Writer);
 
-	OnStatusMessage.Broadcast(FString::Printf(TEXT("Architecting '%s' with AI Game Master..."), *Spec.PremiseTitle));
+	const FString DisplayTitle = Spec.PremiseTitle.IsEmpty() ? TEXT("Custom Saga") : Spec.PremiseTitle;
+	OnStatusMessage.Broadcast(FString::Printf(TEXT("Architecting '%s' with AI Game Master..."), *DisplayTitle));
 	SendJsonPost(TEXT("/api/new-game"), JsonStr, false);
+}
+
+void UIWGameBridgeSubsystem::RequestGeneratePremise(const FString& CurrentPrompt, const FString& Style)
+{
+	TSharedRef<FJsonObject> ReqObj = MakeShared<FJsonObject>();
+	ReqObj->SetStringField(TEXT("theme"), TEXT("premise_driven"));
+	ReqObj->SetStringField(TEXT("tone"), Style == TEXT("silly") ? TEXT("Absurd Comedy & Satire") : TEXT("Premise Driven"));
+	ReqObj->SetStringField(TEXT("prompt"), CurrentPrompt);
+	ReqObj->SetStringField(TEXT("style"), Style.IsEmpty() ? TEXT("standard") : Style);
+
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(ReqObj, Writer);
+
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + TEXT("/api/generate-premise"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	const FString TrimmedKey = CustomGeminiApiKey.TrimStartAndEnd();
+	if (!TrimmedKey.IsEmpty())
+	{
+		Request->SetHeader(TEXT("x-gemini-api-key"), TrimmedKey);
+	}
+	Request->SetContentAsString(PayloadJson);
+
+	OnStatusMessage.Broadcast(Style == TEXT("silly")
+		? TEXT("Dreaming up a chaotic premise with AI DM...")
+		: TEXT("Conjuring a fresh adventure premise with AI DM..."));
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis, Style](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			UIWGameBridgeSubsystem* Self = WeakThis.Get();
+
+			if (bWasSuccessful && Resp.IsValid() && EHttpResponseCodes::IsOk(Resp->GetResponseCode()))
+			{
+				TSharedPtr<FJsonObject> RespObj;
+				TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+				if (FJsonSerializer::Deserialize(Reader, RespObj) && RespObj.IsValid())
+				{
+					FString GenTitle, GenText, GenTheme;
+					RespObj->TryGetStringField(TEXT("title"), GenTitle);
+					RespObj->TryGetStringField(TEXT("text"), GenText);
+					RespObj->TryGetStringField(TEXT("theme"), GenTheme);
+					if (!GenText.IsEmpty())
+					{
+						Self->OnPremiseGenerated.Broadcast(GenTitle, GenText, GenTheme);
+						Self->OnStatusMessage.Broadcast(TEXT("AI DM forged a new adventure prompt!"));
+						return;
+					}
+				}
+			}
+
+			// Offline fallback
+			const FString FallbackTitle = (Style == TEXT("silly"))
+				? TEXT("The Great Duck Tax Uprising")
+				: TEXT("Shadows of the Ashen Sanctuary");
+			const FString FallbackText = (Style == TEXT("silly"))
+				? TEXT("A pretentious goblin baron has taxed every tavern tankard in the valley, replacing all ale with lukewarm turnip broth. Your party storms his gilded manor with spoons, mischief, and questionable strategy.")
+				: TEXT("Tomb bells toll beneath a violet storm front as ancient bone-wards crack open. Armed with torchlight and iron, your party descends to seal the breach before the valley falls to darkness.");
+			Self->OnPremiseGenerated.Broadcast(FallbackTitle, FallbackText, (Style == TEXT("silly")) ? TEXT("tavern") : TEXT("crypt"));
+			Self->OnStatusMessage.Broadcast(TEXT("Generated offline premise spark (start :8787 + Gemini key for AI generation)."));
+		});
+
+	Request->ProcessRequest();
+}
+
+FString UIWGameBridgeSubsystem::DetectThemeFromPremiseText(const FString& Text, const FString& Title)
+{
+	const FString L = (Title + TEXT(" ") + Text).ToLower();
+	if (L.Contains(TEXT("cyber")) || L.Contains(TEXT("neon")) || L.Contains(TEXT("arcology")) || L.Contains(TEXT("hacker"))) return TEXT("cyberpunk");
+	if (L.Contains(TEXT("steampunk")) || L.Contains(TEXT("airship")) || L.Contains(TEXT("clockwork")) || L.Contains(TEXT("brass"))) return TEXT("steampunk");
+	if (L.Contains(TEXT("space")) || L.Contains(TEXT("starship")) || L.Contains(TEXT("orbital")) || L.Contains(TEXT("galaxy"))) return TEXT("space");
+	if (L.Contains(TEXT("vampire")) || L.Contains(TEXT("blood")) || L.Contains(TEXT("crimson")) || L.Contains(TEXT("masquerade"))) return TEXT("sanguine");
+	if (L.Contains(TEXT("tavern")) || L.Contains(TEXT("inn")) || L.Contains(TEXT("ale")) || L.Contains(TEXT("barkeep"))) return TEXT("tavern");
+	if (L.Contains(TEXT("crypt")) || L.Contains(TEXT("tomb")) || L.Contains(TEXT("catacomb")) || L.Contains(TEXT("undead")) || L.Contains(TEXT("lich"))) return TEXT("crypt");
+	if (L.Contains(TEXT("forest")) || L.Contains(TEXT("woods")) || L.Contains(TEXT("grove")) || L.Contains(TEXT("sylvan"))) return TEXT("forest");
+	if (L.Contains(TEXT("swamp")) || L.Contains(TEXT("bog")) || L.Contains(TEXT("marsh")) || L.Contains(TEXT("mire"))) return TEXT("swamp");
+	if (L.Contains(TEXT("ocean")) || L.Contains(TEXT("galleon")) || L.Contains(TEXT("pirate")) || L.Contains(TEXT("sea"))) return TEXT("ocean");
+	if (L.Contains(TEXT("island")) || L.Contains(TEXT("atoll")) || L.Contains(TEXT("coral"))) return TEXT("island");
+	if (L.Contains(TEXT("volcan")) || L.Contains(TEXT("magma")) || L.Contains(TEXT("lava")) || L.Contains(TEXT("caldera"))) return TEXT("volcano");
+	if (L.Contains(TEXT("glacier")) || L.Contains(TEXT("frost")) || L.Contains(TEXT("ice")) || L.Contains(TEXT("blizzard"))) return TEXT("glacier");
+	if (L.Contains(TEXT("abyss")) || L.Contains(TEXT("demon")) || L.Contains(TEXT("infernal")) || L.Contains(TEXT("hell"))) return TEXT("abyssal");
+	if (L.Contains(TEXT("astral")) || L.Contains(TEXT("celestial")) || L.Contains(TEXT("starlight"))) return TEXT("astral");
+	if (L.Contains(TEXT("temple")) || L.Contains(TEXT("shrine")) || L.Contains(TEXT("sanctum"))) return TEXT("temple");
+	if (L.Contains(TEXT("cavern")) || L.Contains(TEXT("cave")) || L.Contains(TEXT("crystal")) || L.Contains(TEXT("mine"))) return TEXT("cavern");
+	if (L.Contains(TEXT("castle")) || L.Contains(TEXT("keep")) || L.Contains(TEXT("throne")) || L.Contains(TEXT("citadel"))) return TEXT("castle");
+	if (L.Contains(TEXT("desert")) || L.Contains(TEXT("oasis")) || L.Contains(TEXT("dune")) || L.Contains(TEXT("pyramid"))) return TEXT("desert");
+	if (L.Contains(TEXT("village")) || L.Contains(TEXT("town")) || L.Contains(TEXT("hamlet"))) return TEXT("village");
+	if (L.Contains(TEXT("city")) || L.Contains(TEXT("street")) || L.Contains(TEXT("syndicate"))) return TEXT("city");
+	if (L.Contains(TEXT("sewer")) || L.Contains(TEXT("cistern")) || L.Contains(TEXT("aqueduct"))) return TEXT("sewer");
+	if (L.Contains(TEXT("mountain")) || L.Contains(TEXT("peak")) || L.Contains(TEXT("crag"))) return TEXT("mountain");
+	return TEXT("ruins");
 }
 
 void UIWGameBridgeSubsystem::SendDMAction(const FString& PayloadJson)
@@ -1129,15 +1258,248 @@ FString UIWGameBridgeSubsystem::GetSaveSlotSummary(int32 SlotIndex) const
 
 bool UIWGameBridgeSubsystem::HasAnySaveSlot() const
 {
+	return CountSaveSlots() > 0;
+}
+
+int32 UIWGameBridgeSubsystem::CountSaveSlots() const
+{
+	int32 Count = 0;
 	for (int32 Slot = 1; Slot <= 3; ++Slot)
 	{
 		const FString SavePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldSaves"), FString::Printf(TEXT("slot_%d.json"), Slot));
 		if (FPaths::FileExists(SavePath))
 		{
-			return true;
+			++Count;
 		}
 	}
-	return false;
+	return Count;
+}
+
+TArray<FIWSavedPremise> UIWGameBridgeSubsystem::LoadSavedPremises() const
+{
+	TArray<FIWSavedPremise> Out;
+	const FString FilePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldPremises"), TEXT("prompts.json"));
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *FilePath) || JsonStr.IsEmpty())
+	{
+		return Out;
+	}
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (FJsonSerializer::Deserialize(Reader, Arr))
+	{
+		for (const auto& Val : Arr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWSavedPremise P;
+			Obj->TryGetStringField(TEXT("id"), P.Id);
+			Obj->TryGetStringField(TEXT("title"), P.Title);
+			Obj->TryGetStringField(TEXT("theme"), P.Theme);
+			Obj->TryGetStringField(TEXT("text"), P.Text);
+			Obj->TryGetNumberField(TEXT("startingLevel"), P.StartingLevel);
+			if (!P.Text.IsEmpty())
+			{
+				Out.Add(P);
+			}
+		}
+	}
+	return Out;
+}
+
+void UIWGameBridgeSubsystem::SaveCustomPremise(const FIWSavedPremise& Premise)
+{
+	if (Premise.Text.TrimStartAndEnd().IsEmpty()) return;
+	TArray<FIWSavedPremise> All = LoadSavedPremises();
+	FIWSavedPremise ToSave = Premise;
+	if (ToSave.Id.IsEmpty())
+	{
+		ToSave.Id = FString::Printf(TEXT("custom_%lld"), FDateTime::UtcNow().ToUnixTimestamp());
+	}
+	All.RemoveAll([&ToSave](const FIWSavedPremise& Item) { return Item.Id == ToSave.Id; });
+	All.Insert(ToSave, 0);
+	if (All.Num() > 16) All.SetNum(16);
+
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	for (const FIWSavedPremise& P : All)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("id"), P.Id);
+		Obj->SetStringField(TEXT("title"), P.Title);
+		Obj->SetStringField(TEXT("theme"), P.Theme);
+		Obj->SetStringField(TEXT("text"), P.Text);
+		Obj->SetNumberField(TEXT("startingLevel"), P.StartingLevel);
+		Arr.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldPremises"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	FString OutJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	FJsonSerializer::Serialize(Arr, Writer);
+	FFileHelper::SaveStringToFile(OutJson, *FPaths::Combine(Dir, TEXT("prompts.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void UIWGameBridgeSubsystem::DeleteCustomPremise(const FString& PremiseId)
+{
+	TArray<FIWSavedPremise> All = LoadSavedPremises();
+	All.RemoveAll([&PremiseId](const FIWSavedPremise& Item) { return Item.Id == PremiseId; });
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	for (const FIWSavedPremise& P : All)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("id"), P.Id);
+		Obj->SetStringField(TEXT("title"), P.Title);
+		Obj->SetStringField(TEXT("theme"), P.Theme);
+		Obj->SetStringField(TEXT("text"), P.Text);
+		Obj->SetNumberField(TEXT("startingLevel"), P.StartingLevel);
+		Arr.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldPremises"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	FString OutJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	FJsonSerializer::Serialize(Arr, Writer);
+	FFileHelper::SaveStringToFile(OutJson, *FPaths::Combine(Dir, TEXT("prompts.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+TArray<FIWHeroCreationSpec> UIWGameBridgeSubsystem::LoadVaultHeroes() const
+{
+	TArray<FIWHeroCreationSpec> Out;
+	const FString FilePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldVault"), TEXT("heroes.json"));
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *FilePath) || JsonStr.IsEmpty())
+	{
+		return Out;
+	}
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (FJsonSerializer::Deserialize(Reader, Arr))
+	{
+		for (const auto& Val : Arr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWHeroCreationSpec H;
+			Obj->TryGetStringField(TEXT("heroId"), H.HeroId);
+			Obj->TryGetStringField(TEXT("heroName"), H.HeroName);
+			Obj->TryGetStringField(TEXT("pronouns"), H.Pronouns);
+			Obj->TryGetStringField(TEXT("archetype"), H.Archetype);
+			Obj->TryGetStringField(TEXT("race"), H.Race);
+			Obj->TryGetStringField(TEXT("origin"), H.Origin);
+			Obj->TryGetStringField(TEXT("bio"), H.Bio);
+			Obj->TryGetNumberField(TEXT("might"), H.Might);
+			Obj->TryGetNumberField(TEXT("agility"), H.Agility);
+			Obj->TryGetNumberField(TEXT("resilience"), H.Resilience);
+			Obj->TryGetNumberField(TEXT("intellect"), H.Intellect);
+			Obj->TryGetNumberField(TEXT("awareness"), H.Awareness);
+			Obj->TryGetNumberField(TEXT("presence"), H.Presence);
+			Obj->TryGetStringField(TEXT("armorTheme"), H.ArmorTheme);
+			Obj->TryGetStringField(TEXT("bodyType"), H.BodyType);
+			Obj->TryGetStringField(TEXT("weaponStyle"), H.WeaponStyle);
+			Obj->TryGetStringField(TEXT("headgear"), H.Headgear);
+			const TArray<TSharedPtr<FJsonValue>>* TArr = nullptr;
+			if (Obj->TryGetArrayField(TEXT("traits"), TArr) && TArr)
+			{
+				for (const auto& Tv : *TArr)
+				{
+					FString TId;
+					if (Tv->TryGetString(TId) && !TId.IsEmpty()) H.Traits.Add(TId);
+				}
+			}
+			if (!H.HeroName.IsEmpty())
+			{
+				Out.Add(H);
+			}
+		}
+	}
+	return Out;
+}
+
+void UIWGameBridgeSubsystem::SaveHeroToVault(const FIWHeroCreationSpec& Hero)
+{
+	if (Hero.HeroName.TrimStartAndEnd().IsEmpty()) return;
+	TArray<FIWHeroCreationSpec> All = LoadVaultHeroes();
+	FIWHeroCreationSpec ToSave = Hero;
+	if (ToSave.HeroId.IsEmpty())
+	{
+		ToSave.HeroId = FString::Printf(TEXT("hero_%lld"), FDateTime::UtcNow().ToUnixTimestamp());
+	}
+	All.RemoveAll([&ToSave](const FIWHeroCreationSpec& Item) { return Item.HeroId == ToSave.HeroId || (Item.HeroName == ToSave.HeroName && Item.Archetype == ToSave.Archetype); });
+	All.Insert(ToSave, 0);
+	if (All.Num() > 20) All.SetNum(20);
+
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	for (const FIWHeroCreationSpec& H : All)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("heroId"), H.HeroId);
+		Obj->SetStringField(TEXT("heroName"), H.HeroName);
+		Obj->SetStringField(TEXT("pronouns"), H.Pronouns);
+		Obj->SetStringField(TEXT("archetype"), H.Archetype);
+		Obj->SetStringField(TEXT("race"), H.Race);
+		Obj->SetStringField(TEXT("origin"), H.Origin);
+		Obj->SetStringField(TEXT("bio"), H.Bio);
+		Obj->SetNumberField(TEXT("might"), H.Might);
+		Obj->SetNumberField(TEXT("agility"), H.Agility);
+		Obj->SetNumberField(TEXT("resilience"), H.Resilience);
+		Obj->SetNumberField(TEXT("intellect"), H.Intellect);
+		Obj->SetNumberField(TEXT("awareness"), H.Awareness);
+		Obj->SetNumberField(TEXT("presence"), H.Presence);
+		Obj->SetStringField(TEXT("armorTheme"), H.ArmorTheme);
+		Obj->SetStringField(TEXT("bodyType"), H.BodyType);
+		Obj->SetStringField(TEXT("weaponStyle"), H.WeaponStyle);
+		Obj->SetStringField(TEXT("headgear"), H.Headgear);
+		TArray<TSharedPtr<FJsonValue>> TVals;
+		for (const FString& T : H.Traits) TVals.Add(MakeShared<FJsonValueString>(T));
+		Obj->SetArrayField(TEXT("traits"), TVals);
+		Arr.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldVault"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	FString OutJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	FJsonSerializer::Serialize(Arr, Writer);
+	FFileHelper::SaveStringToFile(OutJson, *FPaths::Combine(Dir, TEXT("heroes.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void UIWGameBridgeSubsystem::DeleteVaultHero(const FString& HeroId)
+{
+	TArray<FIWHeroCreationSpec> All = LoadVaultHeroes();
+	All.RemoveAll([&HeroId](const FIWHeroCreationSpec& Item) { return Item.HeroId == HeroId; });
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	for (const FIWHeroCreationSpec& H : All)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("heroId"), H.HeroId);
+		Obj->SetStringField(TEXT("heroName"), H.HeroName);
+		Obj->SetStringField(TEXT("pronouns"), H.Pronouns);
+		Obj->SetStringField(TEXT("archetype"), H.Archetype);
+		Obj->SetStringField(TEXT("race"), H.Race);
+		Obj->SetStringField(TEXT("origin"), H.Origin);
+		Obj->SetStringField(TEXT("bio"), H.Bio);
+		Obj->SetNumberField(TEXT("might"), H.Might);
+		Obj->SetNumberField(TEXT("agility"), H.Agility);
+		Obj->SetNumberField(TEXT("resilience"), H.Resilience);
+		Obj->SetNumberField(TEXT("intellect"), H.Intellect);
+		Obj->SetNumberField(TEXT("awareness"), H.Awareness);
+		Obj->SetNumberField(TEXT("presence"), H.Presence);
+		Obj->SetStringField(TEXT("armorTheme"), H.ArmorTheme);
+		Obj->SetStringField(TEXT("bodyType"), H.BodyType);
+		Obj->SetStringField(TEXT("weaponStyle"), H.WeaponStyle);
+		Obj->SetStringField(TEXT("headgear"), H.Headgear);
+		TArray<TSharedPtr<FJsonValue>> TVals;
+		for (const FString& T : H.Traits) TVals.Add(MakeShared<FJsonValueString>(T));
+		Obj->SetArrayField(TEXT("traits"), TVals);
+		Arr.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldVault"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	FString OutJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	FJsonSerializer::Serialize(Arr, Writer);
+	FFileHelper::SaveStringToFile(OutJson, *FPaths::Combine(Dir, TEXT("heroes.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
 UTexture2D* UIWGameBridgeSubsystem::GetOrLoadPortraitByArchetype(const FString& Archetype)

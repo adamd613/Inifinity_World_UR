@@ -332,7 +332,13 @@ struct INFINITYWORLDUE_API FIWHeroCreationSpec
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString HeroId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
 	FString HeroName = TEXT("Brannoc Ironvow");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Pronouns = TEXT("they/them");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
 	FString Archetype = TEXT("vanguard");
@@ -344,13 +350,73 @@ struct INFINITYWORLDUE_API FIWHeroCreationSpec
 	FString Origin = TEXT("exiled_noble");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Bio = TEXT("A disgraced heir seeking redemption in the uncharted rifts.");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	TArray<FString> Traits;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Might = 14;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Agility = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Resilience = 14;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Intellect = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Awareness = 11;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 Presence = 11;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString ArmorTheme = TEXT("medieval");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString BodyType = TEXT("average");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString WeaponStyle = TEXT("sword_shield");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Headgear = TEXT("none");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	int32 StartingLevel = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
 	FString PremiseTitle = TEXT("The Sunken Crypt of Ash");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
-	FString PremiseTheme = TEXT("crypt");
+	FString PremiseTheme = TEXT("premise_driven");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
 	FString PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase, carrying the scent of ancient incense and dust.");
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSavedPremise
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Premise")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Premise")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Premise")
+	FString Theme = TEXT("premise_driven");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Premise")
+	FString Text;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Premise")
+	int32 StartingLevel = 1;
 };
 
 USTRUCT(BlueprintType)

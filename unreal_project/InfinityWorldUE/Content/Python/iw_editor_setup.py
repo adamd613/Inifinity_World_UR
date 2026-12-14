@@ -344,6 +344,10 @@ def _create_simple_material(name: str, base_rgb, roughness: float, metallic: flo
             if em:
                 em.set_editor_property("constant", unreal.LinearColor(emissive_rgb[0], emissive_rgb[1], emissive_rgb[2], 1.0))
                 mel.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        try:
+            mat.set_editor_property("used_with_instanced_static_meshes", True)
+        except Exception:
+            pass
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_asset(mat_path, only_if_is_dirty=False)
         return mat
@@ -384,6 +388,10 @@ def _create_dynamic_vfx_material(name: str = "M_IWDynamicVfx"):
             mel.connect_material_expressions(strength_param, "", mul_node, "B")
             mel.connect_material_property(mul_node, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
+        try:
+            mat.set_editor_property("used_with_instanced_static_meshes", True)
+        except Exception:
+            pass
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_asset(mat_path, only_if_is_dirty=False)
         unreal.log(f"[InfinityWorld] Compiled parameterized VFX material {name}")
@@ -482,6 +490,10 @@ def _create_pbr_textured_material(
                 rough_c.set_editor_property("r", fallback_rough)
                 mel.connect_material_property(rough_c, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
+        try:
+            mat.set_editor_property("used_with_instanced_static_meshes", True)
+        except Exception:
+            pass
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_asset(mat_path, only_if_is_dirty=False)
         unreal.log(f"[InfinityWorld] Compiled PBR material {mat_name} ({biome_folder})")

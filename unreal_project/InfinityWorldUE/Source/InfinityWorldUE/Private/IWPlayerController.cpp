@@ -42,6 +42,7 @@ void AIWPlayerController::BeginPlay()
 			Bridge->OnSelectedHeroChanged.AddDynamic(this, &AIWPlayerController::HandleSelectedHeroChanged);
 			Bridge->OnHealthChecked.AddDynamic(this, &AIWPlayerController::HandleHealthChecked);
 			Bridge->OnDiceRollReceived.AddDynamic(this, &AIWPlayerController::HandleDiceRollReceived);
+			Bridge->OnPremiseGenerated.AddDynamic(this, &AIWPlayerController::HandlePremiseGenerated);
 
 			if (GEngine && GEngine->GameViewport)
 			{
@@ -74,6 +75,7 @@ void AIWPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Bridge->OnSelectedHeroChanged.RemoveDynamic(this, &AIWPlayerController::HandleSelectedHeroChanged);
 			Bridge->OnHealthChecked.RemoveDynamic(this, &AIWPlayerController::HandleHealthChecked);
 			Bridge->OnDiceRollReceived.RemoveDynamic(this, &AIWPlayerController::HandleDiceRollReceived);
+			Bridge->OnPremiseGenerated.RemoveDynamic(this, &AIWPlayerController::HandlePremiseGenerated);
 		}
 	}
 
@@ -330,5 +332,13 @@ void AIWPlayerController::HandleDiceRollReceived(const FIWRollRecord& Roll)
 	if (HudWidget.IsValid())
 	{
 		HudWidget->ShowDiceRollBanner(Roll);
+	}
+}
+
+void AIWPlayerController::HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->HandlePremiseGenerated(Title, Text, Theme);
 	}
 }

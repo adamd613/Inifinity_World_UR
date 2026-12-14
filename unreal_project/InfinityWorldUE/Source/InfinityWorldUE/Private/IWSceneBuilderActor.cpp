@@ -976,12 +976,19 @@ void AIWSceneBuilderActor::SpawnObstacles(const FIWSceneBlueprint& Blueprint)
 		}
 		else
 		{
+			const FVector Ext = MeshToUse->GetBounds().BoxExtent * 2.0f;
+			const float MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+			float FinalScale = ScaleMult;
+			if (MaxDim > 1.0f && MaxDim * FinalScale > 380.0f)
+			{
+				FinalScale = 240.0f / MaxDim;
+			}
 			UStaticMeshComponent* ObsComp = NewObject<UStaticMeshComponent>(this);
 			ObsComp->SetStaticMesh(MeshToUse);
 			ObsComp->SetupAttachment(SceneRoot);
 			ObsComp->RegisterComponent();
 			ObsComp->SetRelativeLocation(FVector(BasePos.X, BasePos.Y, BasePos.Z + ZOffset));
-			ObsComp->SetRelativeScale3D(FVector(ScaleMult));
+			ObsComp->SetRelativeScale3D(FVector(FinalScale));
 			ObsComp->SetRelativeRotation(FRotator(0.0f, Obs.Rot, 0.0f));
 			ApplyPropFallbackMaterials(ObsComp, Obs.Type);
 			SpawnedComponents.Add(ObsComp);
@@ -1052,8 +1059,15 @@ void AIWSceneBuilderActor::SpawnInteractables(const FIWSceneBlueprint& Blueprint
 		}
 		else
 		{
+			const FVector Ext = MeshToUse->GetBounds().BoxExtent * 2.0f;
+			const float MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+			float ItemScale = 1.0f;
+			if (MaxDim > 380.0f)
+			{
+				ItemScale = 240.0f / MaxDim;
+			}
 			Comp->SetRelativeLocation(Pos);
-			Comp->SetRelativeScale3D(FVector(1.0f));
+			Comp->SetRelativeScale3D(FVector(ItemScale));
 		}
 		Comp->SetRelativeRotation(FRotator(0.0f, Item.Rot, 0.0f));
 		ApplyPropFallbackMaterials(Comp, Item.Type);
@@ -1064,6 +1078,7 @@ void AIWSceneBuilderActor::SpawnInteractables(const FIWSceneBlueprint& Blueprint
 		{
 			UPointLightComponent* FireLight = NewObject<UPointLightComponent>(this);
 			FireLight->SetMobility(EComponentMobility::Movable);
+			FireLight->SetCastShadows(false);
 			FireLight->SetupAttachment(SceneRoot);
 			FireLight->RegisterComponent();
 			FireLight->SetRelativeLocation(Pos + FVector(0.0f, 0.0f, 170.0f));
@@ -1176,6 +1191,7 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 			{
 				UPointLightComponent* SurfLight = NewObject<UPointLightComponent>(this);
 				SurfLight->SetMobility(EComponentMobility::Movable);
+				SurfLight->SetCastShadows(false);
 				SurfLight->SetupAttachment(SceneRoot);
 				SurfLight->RegisterComponent();
 				SurfLight->SetRelativeLocation(LocalPos + FVector(0.0f, 0.0f, 55.0f));
@@ -1214,13 +1230,20 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 
 		if (ArchMesh)
 		{
+			const FVector Ext = ArchMesh->GetBounds().BoxExtent * 2.0f;
+			const float MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+			float ArchScale = 0.95f;
+			if (MaxDim * ArchScale > 380.0f)
+			{
+				ArchScale = 280.0f / MaxDim;
+			}
 			UStaticMeshComponent* ArchComp = NewObject<UStaticMeshComponent>(this);
 			ArchComp->SetStaticMesh(ArchMesh);
 			ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			ArchComp->SetupAttachment(SceneRoot);
 			ArchComp->RegisterComponent();
 			ArchComp->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 4.0f));
-			ArchComp->SetRelativeScale3D(FVector(0.95f));
+			ArchComp->SetRelativeScale3D(FVector(ArchScale));
 			ApplyPropFallbackMaterials(ArchComp, TEXT("archway"));
 			SpawnedComponents.Add(ArchComp);
 		}
@@ -1282,6 +1305,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 		// Portal beacon light
 		UPointLightComponent* PortalLight = NewObject<UPointLightComponent>(this);
 		PortalLight->SetMobility(EComponentMobility::Movable);
+		PortalLight->SetCastShadows(false);
 		PortalLight->SetupAttachment(SceneRoot);
 		PortalLight->RegisterComponent();
 		PortalLight->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 155.0f));
@@ -1444,10 +1468,13 @@ void AIWSceneBuilderActor::ApplySceneAtmosphere(const FIWSceneBlueprint& Bluepri
 
 void AIWSceneBuilderActor::SpawnLights(const FIWSceneBlueprint& Blueprint)
 {
+	int32 ShadowLightCount = 0;
 	for (const FIWSceneLight& L : Blueprint.Lights)
 	{
 		UPointLightComponent* LightComp = NewObject<UPointLightComponent>(this);
 		LightComp->SetMobility(EComponentMobility::Movable);
+		LightComp->SetCastShadows(ShadowLightCount < 2);
+		++ShadowLightCount;
 		LightComp->SetupAttachment(SceneRoot);
 		LightComp->RegisterComponent();
 
@@ -1463,6 +1490,7 @@ void AIWSceneBuilderActor::SpawnLights(const FIWSceneBlueprint& Blueprint)
 	// Ensure even minimal AI rooms have a soft moonlit overhead tactical fill light
 	UPointLightComponent* FillLight = NewObject<UPointLightComponent>(this);
 	FillLight->SetMobility(EComponentMobility::Movable);
+	FillLight->SetCastShadows(false);
 	FillLight->SetupAttachment(SceneRoot);
 	FillLight->RegisterComponent();
 	const FVector RoomCenter = CellToWorld(Blueprint.Width * 0.5f, Blueprint.Depth * 0.5f, 0.0f);
@@ -1540,7 +1568,21 @@ void AIWSceneBuilderActor::AttachEquipmentAndRaceVisuals(USkeletalMeshComponent*
 			Comp->SetCastShadow(false);
 			Comp->RegisterComponent();
 			Comp->AttachToComponent(SkelComp, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
-			Comp->SetRelativeScale3D(FVector(1.38f));
+			// Humanoid FBX rigs bake ~77.8x armature scale onto bones; keep world scale independent
+			Comp->SetUsingAbsoluteScale(true);
+
+			const FVector Ext = AttachMesh->GetBounds().BoxExtent * 2.0f;
+			const float MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+			float TargetMaxCm = 44.0f;
+			if (AssetName == TEXT("weapon_staff") || AssetName == TEXT("weapon_greatsword")) TargetMaxCm = 155.0f;
+			else if (AssetName == TEXT("weapon_bow") || AssetName == TEXT("weapon_sword") || AssetName == TEXT("weapon_hammer") || AssetName == TEXT("weapon_cutlass") || AssetName == TEXT("weapon_lute")) TargetMaxCm = 95.0f;
+			else if (AssetName == TEXT("weapon_shield")) TargetMaxCm = 72.0f;
+			else if (AssetName == TEXT("back_cape") || AssetName == TEXT("back_wings")) TargetMaxCm = 105.0f;
+			else if (AssetName.StartsWith(TEXT("back_"))) TargetMaxCm = 48.0f;
+			else if (AssetName.StartsWith(TEXT("hair_")) || AssetName.StartsWith(TEXT("hg_")) || AssetName.StartsWith(TEXT("race_"))) TargetMaxCm = 34.0f;
+
+			const float SafeScale = (MaxDim > 1.0f) ? FMath::Clamp(TargetMaxCm / MaxDim, 0.01f, 3.0f) : 1.0f;
+			Comp->SetWorldScale3D(FVector(SafeScale));
 			SpawnedComponents.Add(Comp);
 		}
 	};
@@ -1988,6 +2030,7 @@ void AIWSceneBuilderActor::SpawnImpactBurstAt(const FVector& EndLoc, const FLine
 
 	UPointLightComponent* BurstLight = NewObject<UPointLightComponent>(this);
 	BurstLight->SetMobility(EComponentMobility::Movable);
+	BurstLight->SetCastShadows(false);
 	BurstLight->SetupAttachment(SceneRoot);
 	BurstLight->RegisterComponent();
 	BurstLight->SetRelativeLocation(EndLoc + FVector(0.0f, 0.0f, 60.0f));
@@ -2084,6 +2127,7 @@ void AIWSceneBuilderActor::SpawnActionVfx(const FString& EntityId, const FString
 
 		UPointLightComponent* BoltLight = NewObject<UPointLightComponent>(this);
 		BoltLight->SetMobility(EComponentMobility::Movable);
+		BoltLight->SetCastShadows(false);
 		BoltLight->SetupAttachment(SceneRoot);
 		BoltLight->RegisterComponent();
 		BoltLight->SetRelativeLocation(CasterLoc);

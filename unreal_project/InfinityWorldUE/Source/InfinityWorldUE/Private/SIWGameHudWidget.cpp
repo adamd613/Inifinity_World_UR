@@ -28,6 +28,55 @@ namespace
 	{
 		return FCoreStyle::GetDefaultFontStyle(bBold ? TEXT("Bold") : TEXT("Regular"), Size);
 	}
+
+	struct FIWStartingTierInfo
+	{
+		int32 Level;
+		const TCHAR* Title;
+		const TCHAR* CrLabel;
+		const TCHAR* Desc;
+	};
+
+	const FIWStartingTierInfo GStartingTiers[] = {
+		{ 1, TEXT("Lv 1 Novice"), TEXT("CR 1/4"), TEXT("Standard starter party. 1st-level spells, classic skirmishes.") },
+		{ 2, TEXT("Lv 2 Adventurer"), TEXT("CR 1/2"), TEXT("Extra vitality, class features & tactical stamina.") },
+		{ 3, TEXT("Lv 3 Heroic"), TEXT("CR 1"), TEXT("Subclasses unlocked! Whirlwind, Shadow Step, Smite & tougher foes.") },
+		{ 4, TEXT("Lv 4 Veteran"), TEXT("CR 2"), TEXT("Feats unlocked, enhanced combat attributes & stamina.") },
+		{ 5, TEXT("Lv 5 Master"), TEXT("CR 3"), TEXT("Major power spike! Extra Attack, 3rd-level spells.") },
+		{ 6, TEXT("Lv 6 Champion"), TEXT("CR 4"), TEXT("Hardened combatants battling monstrous dungeon horrors.") },
+		{ 8, TEXT("Lv 8 Legend"), TEXT("CR 5+"), TEXT("Epic high-tier play facing ancient wyrms and planar overlords.") },
+	};
+
+	struct FIWTraitDef
+	{
+		const TCHAR* Id;
+		const TCHAR* Name;
+		const TCHAR* AllowedClass; // "" for universal
+		const TCHAR* Summary;
+	};
+
+	const FIWTraitDef GTraitsCatalog[] = {
+		{ TEXT("tenacious_spirit"), TEXT("Tenacious Spirit"), TEXT(""), TEXT("+3 Max HP and grit on death saving throws.") },
+		{ TEXT("fleet_footed"), TEXT("Fleet Footed"), TEXT(""), TEXT("+1 Movement speed cell every tactical turn.") },
+		{ TEXT("arcane_initiate"), TEXT("Arcane Initiate"), TEXT(""), TEXT("+1 Intellect checks and arcane weave sensitivity.") },
+		{ TEXT("iron_nerve"), TEXT("Iron Nerve"), TEXT(""), TEXT("+1 Awareness checks and ambush resistance.") },
+		{ TEXT("shield_bastion"), TEXT("Shield Bastion"), TEXT("vanguard"), TEXT("+1 Defense; protects adjacent party members.") },
+		{ TEXT("reckless_momentum"), TEXT("Reckless Momentum"), TEXT("vanguard"), TEXT("+2 melee damage after moving 3+ tiles before striking.") },
+		{ TEXT("shadow_prowler"), TEXT("Shadow Prowler"), TEXT("shadowblade"), TEXT("Hidden stance costs 0 movement; +1d6 sneak damage.") },
+		{ TEXT("viper_reflexes"), TEXT("Viper Reflexes"), TEXT("shadowblade"), TEXT("Critical strikes inflict Poisoned for 2 turns.") },
+		{ TEXT("arcane_weaver"), TEXT("Arcane Weaver"), TEXT("arcanist"), TEXT("Spell criticals restore 1 expended spell slot.") },
+		{ TEXT("elemental_affinity"), TEXT("Elemental Affinity"), TEXT("arcanist"), TEXT("Fire and Cold spells deal +2 bonus elemental damage.") },
+		{ TEXT("divine_conduit"), TEXT("Divine Conduit"), TEXT("warden"), TEXT("Casting a heal also restores +2 HP to yourself.") },
+		{ TEXT("righteous_smiter"), TEXT("Righteous Smiter"), TEXT("warden"), TEXT("Melee hits deal +1d6 radiant damage vs undead & fiends.") },
+		{ TEXT("deadeye_sniper"), TEXT("Deadeye Sniper"), TEXT("ranger"), TEXT("+2 range tiles on bow & javelin attacks.") },
+		{ TEXT("beast_stalker"), TEXT("Beast Stalker"), TEXT("ranger"), TEXT("+2 bonus damage against marked enemies.") },
+		{ TEXT("cutting_satire"), TEXT("Cutting Satire"), TEXT("bard"), TEXT("Vicious Mockery inflicts Disadvantage + 1d4 psychic.") },
+		{ TEXT("inspiring_aria"), TEXT("Inspiring Aria"), TEXT("bard"), TEXT("Inspired allies recover +3 HP and +1 Speed.") },
+		{ TEXT("eldritch_spear"), TEXT("Eldritch Spear"), TEXT("warlock"), TEXT("Eldritch Blast range extended by +4 tiles.") },
+		{ TEXT("dark_resilience"), TEXT("Dark Resilience"), TEXT("warlock"), TEXT("Gain +3 temporary HP when an enemy falls.") },
+		{ TEXT("ki_deflection"), TEXT("Ki Deflection"), TEXT("monk"), TEXT("Deflect incoming missiles using Agility reflexes.") },
+		{ TEXT("flurry_mastery"), TEXT("Flurry Mastery"), TEXT("monk"), TEXT("Bonus unarmed strike deals +2 impact damage.") },
+	};
 }
 
 FSlateFontInfo SIWGameHudWidget::MakeTitleFont(int32 Size, bool bOutline) const
@@ -210,105 +259,146 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 {
 	BridgeWeak = InArgs._Bridge;
 	InitTheme();
+	DraftSpec.Traits = { TEXT("tenacious_spirit"), TEXT("shield_bastion") };
+	DraftSpec.PremiseTheme = TEXT("premise_driven");
+	DraftSpec.StartingLevel = 1;
 
 	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
 	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
 	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+	const FLinearColor EmeraldText(0.42f, 0.90f, 0.62f, 1.0f);
 
-	auto MakeCreatorRow = [this, &IvoryText](
-		const TArray<FString>& Options,
-		bool bIsClass,
-		bool bIsRace,
-		bool bIsOrigin,
-		TMap<FString, TSharedPtr<SButton>>& OutMap)
-	{
-		TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f));
-		for (const FString& Opt : Options)
-		{
-			FReply (SIWGameHudWidget::*Handler)(FString) = &SIWGameHudWidget::OnSelectOrigin;
-			if (bIsClass) Handler = &SIWGameHudWidget::OnSelectClass;
-			else if (bIsRace) Handler = &SIWGameHudWidget::OnSelectRace;
-
-			TSharedPtr<SButton> Btn;
-			Wrap->AddSlot()
-			[
-				SAssignNew(Btn, SButton)
-				.ButtonStyle(&PillNormalButtonStyle)
-				.OnClicked(this, Handler, Opt)
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(FormatDisplayLabel(Opt)))
-					.Font(MakeHudFont(true, 10))
-					.ColorAndOpacity(FSlateColor(IvoryText))
-				]
-			];
-			OutMap.Add(Opt, Btn);
-		}
-		return Wrap;
-	};
-
-	const TArray<FString> ClassOpts = { TEXT("vanguard"), TEXT("shadowblade"), TEXT("arcanist"), TEXT("warden"), TEXT("ranger"), TEXT("bard"), TEXT("warlock"), TEXT("monk") };
-	const TArray<FString> RaceOpts = { TEXT("human"), TEXT("elf"), TEXT("dwarf"), TEXT("halfling"), TEXT("tiefling"), TEXT("dragonborn"), TEXT("orc"), TEXT("gnome") };
-	const TArray<FString> OriginOpts = { TEXT("exiled_noble"), TEXT("ashwaste_survivor"), TEXT("wandering_scholar"), TEXT("street_shadow"), TEXT("temple_foundling"), TEXT("pit_fighter") };
-
-	auto MakeRealmPill = [this, &IvoryText](const FString& PresetId, const FString& Label)
+	auto MakeCreatorTabBtn = [this, &IvoryText](EIWCreatorTab Tab, const FString& Label)
 	{
 		TSharedPtr<SButton> Btn;
-		TSharedRef<SWidget> Widget = SAssignNew(Btn, SButton)
+		TSharedRef<SWidget> W = SAssignNew(Btn, SButton)
 			.ButtonStyle(&PillNormalButtonStyle)
-			.OnClicked(this, &SIWGameHudWidget::OnSelectWorldPreset, PresetId)
+			.OnClicked(this, &SIWGameHudWidget::OnSelectCreatorTab, Tab)
 			[
 				SNew(STextBlock)
 				.Text(FText::FromString(Label))
 				.Font(MakeHudFont(true, 10))
 				.ColorAndOpacity(FSlateColor(IvoryText))
 			];
-		RealmButtons.Add(PresetId, Btn);
-		return Widget;
+		CreatorTabButtons.Add(Tab, Btn);
+		return W;
 	};
+
+	TSharedRef<SWrapBox> ForgeTierWrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f));
+	for (const FIWStartingTierInfo& Tier : GStartingTiers)
+	{
+		TSharedPtr<SButton> Btn;
+		ForgeTierWrap->AddSlot()
+		[
+			SAssignNew(Btn, SButton)
+			.ButtonStyle(&PillNormalButtonStyle)
+			.OnClicked(this, &SIWGameHudWidget::OnForgeSelectLevel, Tier.Level)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("%s (%s)"), Tier.Title, Tier.CrLabel)))
+				.Font(MakeHudFont(true, 9))
+				.ColorAndOpacity(FSlateColor(IvoryText))
+			]
+		];
+		ForgeLevelButtons.Add(Tier.Level, Btn);
+	}
 
 	ChildSlot
 	[
 		SNew(SOverlay)
 
 		// ═══════════════════════════════════════════════════════════════════════
-		// MODE 1: CENTERED DARK-FANTASY LANDING SCREEN OVER GLOWING PORTAL
+		// MODE 1: ORIGINAL LANDING PAGE OVER GLOWING 3D SANCTUARY DIORAMA
 		// ═══════════════════════════════════════════════════════════════════════
 		+ SOverlay::Slot()
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		.Padding(FMargin(24.0f, 18.0f))
 		[
-			SAssignNew(LandingRoot, SBorder)
-			.BorderImage(LandingCardBrush.Get())
-			.Padding(FMargin(44.0f, 34.0f))
+			SAssignNew(LandingRoot, SVerticalBox)
+
+			// ── Top Brand & Status Bar (matches original LandingPage.tsx) ──────
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBorder)
+					.BorderImage(ObsidianPanelBrush.Get())
+					.Padding(FMargin(14.0f, 6.0f))
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(TEXT("INFINITY WORLD  ·  TACTICAL d20 + UNREAL ENGINE 5.9")))
+						.Font(MakeTitleFont(9, false))
+						.ColorAndOpacity(FSlateColor(GoldText))
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+				[
+					SNew(SButton)
+					.ButtonStyle(&PillNormalButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnOpenApiKeyModalClicked)
+					[
+						SAssignNew(LandingApiKeyBtnText, STextBlock)
+						.Text(FText::FromString(TEXT("SETUP FREE GEMINI AI KEY (60s)")))
+						.Font(MakeHudFont(true, 9))
+						.ColorAndOpacity(FSlateColor(GoldText))
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+				[
+					SNew(SButton)
+					.ButtonStyle(&GhostButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnToggleMusicClicked)
+					[
+						SAssignNew(LandingMusicText, STextBlock)
+						.Text(FText::FromString(TEXT("Music: ON")))
+						.Font(MakeHudFont(false, 9))
+						.ColorAndOpacity(FSlateColor(GoldText))
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SButton)
+					.ButtonStyle(&GhostButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnToggleVoiceClicked)
+					[
+						SAssignNew(LandingVoiceText, STextBlock)
+						.Text(FText::FromString(TEXT("Voice: ON")))
+						.Font(MakeHudFont(false, 9))
+						.ColorAndOpacity(FSlateColor(IvoryText))
+					]
+				]
+			]
+
+			+ SVerticalBox::Slot().FillHeight(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(SBox)
-				.WidthOverride(520.0f)
+				.WidthOverride(640.0f)
 				[
 					SNew(SVerticalBox)
 
-					// Bespoke Infinity World Emblem Crest
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+					// Emblem Crest + Title
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
 					[
 						SNew(SBox)
-						.WidthOverride(112.0f)
-						.HeightOverride(112.0f)
+						.WidthOverride(92.0f)
+						.HeightOverride(92.0f)
 						[
 							CrestBrush.IsValid()
 								? StaticCastSharedRef<SWidget>(SNew(SImage).Image(CrestBrush.Get()))
 								: StaticCastSharedRef<SWidget>(SNew(SSpacer))
 						]
 					]
-
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
 					[
 						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("· A LIMITLESS AI DARK FANTASY CHRONICLE ·")))
+						.Text(FText::FromString(TEXT("INFINITE STORIES  ·  TACTICAL 3D TABLETOP")))
 						.Font(MakeTitleFont(9, false))
 						.ColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.72f, 0.36f, 0.95f)))
 					]
-
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
 					[
 						SNew(STextBlock)
 						.Text(FText::FromString(TEXT("INFINITY WORLD")))
@@ -317,144 +407,166 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f))
 						.ColorAndOpacity(FSlateColor(FLinearColor(0.97f, 0.85f, 0.52f, 1.0f)))
 					]
-
-					// Dual Gilded Ornamental Divider
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(36.0f, 0.0f, 36.0f, 2.0f))
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(64.0f, 0.0f, 64.0f, 2.0f))
 					[
 						SNew(SBox).HeightOverride(2.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
 					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(72.0f, 0.0f, 72.0f, 14.0f))
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(110.0f, 0.0f, 110.0f, 10.0f))
 					[
 						SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(EmberLineBrush.Get()) ]
 					]
-
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(10.0f, 0.0f, 10.0f, 22.0f))
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(18.0f, 0.0f, 18.0f, 14.0f))
 					[
 						SNew(STextBlock)
 						.AutoWrapText(true)
 						.Justification(ETextJustify::Center)
-						.Text(FText::FromString(TEXT("Forge Any Hero. Shape Any Realm. Every Choice Rewrites the World.")))
-						.Font(MakeSerifFont(12))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.84f, 0.76f, 1.0f)))
+						.Text(FText::FromString(TEXT("Imagine any adventure and watch your AI Dungeon Master build a playable 3D realm around your vision — complete with tactical turn-based combat and freeform roleplay.")))
+						.Font(MakeSerifFont(11))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.84f, 0.78f, 1.0f)))
 					]
 
-					// Primary Engraved Gold CTA
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(28.0f, 0.0f, 28.0f, 10.0f))
+					// Centerpiece Card: FORGE ADVENTURE
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(16.0f, 0.0f, 16.0f, 12.0f))
 					[
-						SNew(SBox).HeightOverride(48.0f)
+						SNew(SBorder)
+						.BorderImage(LandingCardBrush.Get())
+						.Padding(FMargin(32.0f, 22.0f))
 						[
-							SNew(SButton)
-							.ButtonStyle(&PrimaryGoldButtonStyle)
-							.HAlign(HAlign_Center)
-							.VAlign(VAlign_Center)
-							.OnClicked(this, &SIWGameHudWidget::OnOpenCreatorClicked)
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("FORGE YOUR DESTINY")))
-								.Font(MakeTitleFont(13, true))
-								.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
-							]
-						]
-					]
-
-					// Secondary Obsidian & Gold CTA
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(28.0f, 0.0f, 28.0f, 10.0f))
-					[
-						SNew(SBox).HeightOverride(42.0f)
-						[
-							SAssignNew(ContinueSaveBtn, SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
-							.VAlign(VAlign_Center)
-							.Visibility(EVisibility::Collapsed)
-							.OnClicked(this, &SIWGameHudWidget::OnContinueSavedClicked)
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("CONTINUE SAVED ADVENTURE")))
-								.Font(MakeTitleFont(11, false))
+								.Text(FText::FromString(TEXT("BEGIN YOUR CUSTOM SAGA")))
+								.Font(MakeTitleFont(10, false))
 								.ColorAndOpacity(FSlateColor(GoldText))
 							]
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("Enter the prompt of your dreams — the AI DM crafts the world")))
+								.Font(MakeHudFont(false, 11))
+								.ColorAndOpacity(FSlateColor(IvoryText))
+							]
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+							[
+								SNew(SBox).WidthOverride(340.0f).HeightOverride(48.0f)
+								[
+									SNew(SButton)
+									.ButtonStyle(&PrimaryGoldButtonStyle)
+									.HAlign(HAlign_Center)
+									.VAlign(VAlign_Center)
+									.OnClicked(this, &SIWGameHudWidget::OnOpenForgeClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("FORGE ADVENTURE")))
+										.Font(MakeTitleFont(14, true))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+									]
+								]
+							]
 						]
 					]
 
-					// Enter Sample Crypt Offline/Quickstart
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(28.0f, 0.0f, 28.0f, 10.0f))
+					// Rich Continue Last Adventure Card (when save exists)
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(16.0f, 0.0f, 16.0f, 12.0f))
 					[
-						SNew(SBox).HeightOverride(42.0f)
+						SAssignNew(ContinueSaveBtn, SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.Visibility(EVisibility::Collapsed)
+						.OnClicked(this, &SIWGameHudWidget::OnContinueSavedClicked)
 						[
-							SNew(SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
-							.VAlign(VAlign_Center)
-							.OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("CONTINUE LAST ADVENTURE")))
+									.Font(MakeHudFont(true, 9))
+									.ColorAndOpacity(FSlateColor(EmeraldText))
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SAssignNew(LandingContinueSummaryText, STextBlock)
+									.Text(FText::FromString(TEXT("Resume your latest saved campaign")))
+									.Font(MakeHudFont(true, 11))
+									.ColorAndOpacity(FSlateColor(IvoryText))
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("ENTER THE SUNKEN CRYPT")))
-								.Font(MakeTitleFont(11, false))
+								.Text(FText::FromString(TEXT("▶ RESUME")))
+								.Font(MakeTitleFont(10, false))
+								.ColorAndOpacity(FSlateColor(EmeraldText))
+							]
+						]
+					]
+
+					// Sleek Secondary Navigation Pill Bar (Saved Games, Hero Vault, Rules Codex, Quick Crypt, Test Voice)
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 2.0f, 0.0f, 10.0f))
+					[
+						SNew(SWrapBox)
+						.UseAllottedSize(true)
+						.InnerSlotPadding(FVector2D(8.0f, 6.0f))
+						+ SWrapBox::Slot()
+						[
+							SNew(SButton)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnOpenSavedGamesClicked)
+							[
+								SAssignNew(LandingSavedCountText, STextBlock)
+								.Text(FText::FromString(TEXT("Saved Games")))
+								.Font(MakeHudFont(true, 10))
 								.ColorAndOpacity(FSlateColor(IvoryText))
 							]
 						]
-					]
-
-					// Free Gemini API Key 60s Setup CTA
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(28.0f, 0.0f, 28.0f, 16.0f))
-					[
-						SNew(SBox).HeightOverride(38.0f)
+						+ SWrapBox::Slot()
 						[
 							SNew(SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
-							.VAlign(VAlign_Center)
-							.OnClicked(this, &SIWGameHudWidget::OnOpenApiKeyModalClicked)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnOpenHeroVaultClicked)
 							[
-								SAssignNew(LandingApiKeyBtnText, STextBlock)
-								.Text(FText::FromString(TEXT("SETUP FREE GEMINI AI KEY (60s)")))
+								SAssignNew(LandingVaultCountText, STextBlock)
+								.Text(FText::FromString(TEXT("Hero Vault")))
 								.Font(MakeHudFont(true, 10))
 								.ColorAndOpacity(FSlateColor(GoldText))
 							]
 						]
-					]
-
-					// Compact Soundtrack & Voice Controls
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(28.0f, 0.0f, 28.0f, 14.0f))
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+						+ SWrapBox::Slot()
 						[
 							SNew(SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
-							.OnClicked(this, &SIWGameHudWidget::OnToggleMusicClicked)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnOpenRulesCodexClicked)
 							[
-								SAssignNew(LandingMusicText, STextBlock)
-								.Text(FText::FromString(TEXT("Music: ON")))
-								.Font(MakeHudFont(false, 9))
-								.ColorAndOpacity(FSlateColor(GoldText))
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("Rules Codex")))
+								.Font(MakeHudFont(true, 10))
+								.ColorAndOpacity(FSlateColor(IvoryText))
 							]
 						]
-						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+						+ SWrapBox::Slot()
 						[
 							SNew(SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
-							.OnClicked(this, &SIWGameHudWidget::OnToggleVoiceClicked)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
 							[
-								SAssignNew(LandingVoiceText, STextBlock)
-								.Text(FText::FromString(TEXT("Voice: ON")))
-								.Font(MakeHudFont(false, 9))
-								.ColorAndOpacity(FSlateColor(MutedText))
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("Quick Crypt (Offline)")))
+								.Font(MakeHudFont(true, 10))
+								.ColorAndOpacity(FSlateColor(IvoryText))
 							]
 						]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						+ SWrapBox::Slot()
 						[
 							SNew(SButton)
 							.ButtonStyle(&GhostButtonStyle)
-							.HAlign(HAlign_Center)
 							.OnClicked(this, &SIWGameHudWidget::OnTestVoiceClicked)
 							[
 								SNew(STextBlock)
 								.Text(FText::FromString(TEXT("Test Voice")))
-								.Font(MakeHudFont(false, 9))
+								.Font(MakeHudFont(false, 10))
 								.ColorAndOpacity(FSlateColor(MutedText))
 							]
 						]
@@ -467,6 +579,455 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.Text(FText::FromString(TEXT("● Connecting to AI Dungeon Master (:8787)...")))
 						.Font(MakeHudFont(false, 9))
 						.ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.80f, 0.55f, 1.0f)))
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 1B: FORGE YOUR ADVENTURE MODAL (Matches CustomPremiseModal.tsx)
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(ForgeAdventureRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBorder)
+				.BorderImage(LandingCardBrush.Get())
+				.Padding(FMargin(28.0f, 22.0f))
+				[
+					SNew(SBox)
+					.WidthOverride(780.0f)
+					.MaxDesiredHeight(680.0f)
+					[
+						SNew(SScrollBox)
+						+ SScrollBox::Slot()
+						[
+							SNew(SVerticalBox)
+
+							// Modal Header
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("FORGE YOUR ADVENTURE")))
+										.Font(MakeTitleFont(18, true))
+										.ColorAndOpacity(FSlateColor(GoldText))
+									]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Your story drives the entire world — write any premise and let the AI DM craft the opening 3D realm.")))
+										.Font(MakeHudFont(false, 10))
+										.ColorAndOpacity(FSlateColor(MutedText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnCloseForgeClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("✕")))
+										.Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+							]
+
+							// Saved Custom Prompts Shelf
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(CardNormalBrush.Get())
+								.Padding(FMargin(12.0f, 8.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("SAVED CUSTOM PROMPTS")))
+											.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton)
+											.ButtonStyle(&GhostButtonStyle)
+											.OnClicked(this, &SIWGameHudWidget::OnForgeNewBlankPrompt)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("+ New Blank Prompt")))
+												.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.45f, 0.78f, 0.98f, 1.0f)))
+											]
+										]
+									]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SAssignNew(ForgeSavedPromptsBox, SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f))
+									]
+								]
+							]
+
+							// Dream Prompt Box + AI Inspiration Buttons
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(CardSelectedBrush.Get())
+								.Padding(FMargin(14.0f, 12.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f)
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("ENTER THE PROMPT OF YOUR DREAMS")))
+											.Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText))
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("REQUIRED")))
+											.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+										]
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+									[
+										SNew(SBox).HeightOverride(86.0f)
+										[
+											SAssignNew(ForgePremiseInput, SMultiLineEditableTextBox)
+											.Style(&DarkInputStyle)
+											.AutoWrapText(true)
+											.Text(FText::FromString(DraftSpec.PremiseText))
+											.HintText(FText::FromString(TEXT("Describe any world, era, mystery, or conflict you can imagine...")))
+											.OnTextChanged(this, &SIWGameHudWidget::OnForgePremiseChanged)
+										]
+									]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+										[
+											SAssignNew(ForgeDmSensesText, STextBlock)
+											.Text(FText::FromString(TEXT("DM Senses: Crypt")))
+											.Font(MakeHudFont(true, 9))
+											.ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.84f, 0.52f, 1.0f)))
+										]
+										+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+										[
+											SNew(SButton)
+											.ButtonStyle(&PillNormalButtonStyle)
+											.OnClicked(this, &SIWGameHudWidget::OnForgeRandomPromptClicked, FString(TEXT("standard")))
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("Random Prompt")))
+												.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+										[
+											SNew(SButton)
+											.ButtonStyle(&PillNormalButtonStyle)
+											.OnClicked(this, &SIWGameHudWidget::OnForgeRandomPromptClicked, FString(TEXT("silly")))
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("Random Silly")))
+												.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.96f, 0.65f, 0.85f, 1.0f)))
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton)
+											.ButtonStyle(&PrimaryGoldButtonStyle)
+											.OnClicked(this, &SIWGameHudWidget::OnForgeEnhancePromptClicked)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("Enhance with AI DM")))
+												.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+											]
+										]
+									]
+								]
+							]
+
+							// Optional Title + Starting Level & Power Tier
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
+								[
+									SNew(STextBlock).Text(FText::FromString(TEXT("CAMPAIGN TITLE (Optional — AI DM names if blank)")))
+									.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+								[
+									SAssignNew(ForgeTitleInput, SEditableTextBox)
+									.Style(&DarkInputStyle)
+									.Text(FText::FromString(DraftSpec.PremiseTitle))
+									.HintText(FText::FromString(TEXT("Optional — AI DM names your adventure if left blank")))
+									.OnTextChanged(this, &SIWGameHudWidget::OnForgeTitleChanged)
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+								[
+									SNew(STextBlock).Text(FText::FromString(TEXT("STARTING LEVEL & POWER TIER")))
+									.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+								[
+									ForgeTierWrap
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SAssignNew(ForgeLevelDescText, STextBlock)
+									.Text(FText::FromString(GStartingTiers[0].Desc))
+									.Font(MakeHudFont(false, 9))
+									.ColorAndOpacity(FSlateColor(MutedText))
+								]
+							]
+
+							// Choose Your Champion (Create New Hero or pick from Hero Vault)
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(CardNormalBrush.Get())
+								.Padding(FMargin(12.0f, 10.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE YOUR CHAMPION (New Hero or Veteran from Hero Vault)")))
+										.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+									]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SAssignNew(ForgeVaultChampionsBox, SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f))
+									]
+								]
+							]
+
+							// Footer Actions
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnCloseForgeClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Cancel")))
+										.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnForgeSavePromptClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Save Prompt")))
+										.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnForgeQuickPlayClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Quick Play (Starter Party)")))
+										.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&PrimaryGoldButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnForgeEmbarkClicked)
+									[
+										SAssignNew(ForgeEmbarkBtnText, STextBlock)
+										.Text(FText::FromString(TEXT("Create Hero & Begin ->")))
+										.Font(MakeHudFont(true, 11))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+									]
+								]
+							]
+						]
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 1C: HERO VAULT MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(HeroVaultRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBorder)
+				.BorderImage(LandingCardBrush.Get())
+				.Padding(FMargin(26.0f, 22.0f))
+				[
+					SNew(SBox).WidthOverride(680.0f).MaxDesiredHeight(560.0f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("HERO VAULT")))
+								.Font(MakeTitleFont(18, true)).ColorAndOpacity(FSlateColor(GoldText))
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCloseSubModalClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Close"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+						]
+						+ SVerticalBox::Slot().FillHeight(1.0f)
+						[
+							SNew(SScrollBox)
+							+ SScrollBox::Slot() [ SAssignNew(HeroVaultListBox, SVerticalBox) ]
+						]
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 1D: SAVED GAMES MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(SavedGamesRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBorder)
+				.BorderImage(LandingCardBrush.Get())
+				.Padding(FMargin(26.0f, 22.0f))
+				[
+					SNew(SBox).WidthOverride(580.0f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("SAVED CAMPAIGNS")))
+								.Font(MakeTitleFont(18, true)).ColorAndOpacity(FSlateColor(GoldText))
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCloseSubModalClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Close"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SAssignNew(SavedGamesListBox, SVerticalBox)
+						]
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 1E: THE INFINITY RULESET CODEX MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(RulesCodexRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBorder)
+				.BorderImage(LandingCardBrush.Get())
+				.Padding(FMargin(28.0f, 24.0f))
+				[
+					SNew(SBox).WidthOverride(740.0f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("THE INFINITY RULESET")))
+								.Font(MakeTitleFont(18, true)).ColorAndOpacity(FSlateColor(GoldText))
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCloseSubModalClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Close Codex"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						[
+							SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(14.0f, 10.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("THE 6 CORE ATTRIBUTES"))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(GoldText)) ]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).AutoWrapText(true).Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									.Text(FText::FromString(TEXT("Might: Melee strikes, shoving foes & kicking braziers.\nAgility: Reflexes, stealth, ranged attacks & initiative order.\nResilience: Health pool, endurance & poison/frost saves.\nIntellect: Arcane spellcraft, elemental bursts & ancient lore.\nAwareness: Perception, divine healing & spotting hidden traps.\nPresence: Persuasion, intimidation, leadership & eldritch pacts.")))
+								]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						[
+							SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(14.0f, 10.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("TACTICAL TURN ECONOMY"))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(GoldText)) ]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).AutoWrapText(true).Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									.Text(FText::FromString(TEXT("Movement: 30 ft (6 cells) per turn on the 3D battlemap.\nAction: Melee strikes, ranged shots, class spells, Inspect or Help.\nBonus Action: Shove, quick buffs, Vanish, or class techniques.\nExits: Click glowing [EXIT] archways to travel to new rooms.")))
+								]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SBorder).BorderImage(CardSelectedBrush.Get()).Padding(FMargin(14.0f, 10.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("FREEFORM AI DM ACTIONS"))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.80f, 1.0f, 1.0f))) ]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).AutoWrapText(true).Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+									.Text(FText::FromString(TEXT("Type any creative plan in the action bar — interrogate NPCs, improvise traps, negotiate truces, or journey into entirely new realms. The AI DM calls dynamic d20 skill checks and reshapes the UE5 3D scene.")))
+								]
+							]
+						]
 					]
 				]
 			]
@@ -647,7 +1208,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 		]
 
 		// ═══════════════════════════════════════════════════════════════════════
-		// MODE 2: 2-COLUMN HERO & REALM CREATOR
+		// MODE 2: 6-TAB HERO CREATION STUDIO (Matches CharacterCreator.tsx)
 		// ═══════════════════════════════════════════════════════════════════════
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Fill)
@@ -661,205 +1222,155 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 			[
 				SNew(SBorder)
 				.BorderImage(LandingCardBrush.Get())
-				.Padding(FMargin(24.0f, 22.0f))
+				.Padding(FMargin(24.0f, 20.0f))
 				[
 					SNew(SBox)
-					.WidthOverride(900.0f)
+					.WidthOverride(960.0f)
+					.MaxDesiredHeight(680.0f)
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
+
+						// Top Studio Header
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
 						[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("FORGE YOUR HERO & REALM")))
-								.Font(MakeTitleFont(18, true))
-								.ColorAndOpacity(FSlateColor(GoldText))
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("HERO CREATION STUDIO")))
+									.Font(MakeTitleFont(18, true))
+									.ColorAndOpacity(FSlateColor(GoldText))
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SAssignNew(CreatorPremiseSummaryText, STextBlock)
+									.Text(FText::FromString(TEXT("Adventure Premise Ready")))
+									.Font(MakeHudFont(false, 9))
+									.ColorAndOpacity(FSlateColor(MutedText))
+									.AutoWrapText(true)
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnOpenHeroVaultClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Hero Vault"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText)) ]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnRollRandomHeroClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Quick Random Hero"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnBackToForgeClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Edit Adventure"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 							]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 							[
-								SAssignNew(CreatorRealmBadgeText, STextBlock)
-								.Text(FText::FromString(TEXT("Realm: Sunken Crypt")))
-								.Font(MakeHudFont(true, 11))
-								.ColorAndOpacity(FSlateColor(FLinearColor(0.68f, 0.90f, 0.85f, 1.0f)))
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCloseCreatorClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Back"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText)) ]
 							]
 						]
 
-						+ SVerticalBox::Slot().AutoHeight()
+						// 6 Navigation Tabs Bar
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+						[
+							SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f))
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Class, TEXT("1. Class")) ]
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Race, TEXT("2. Lineage & Race")) ]
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Origin, TEXT("3. Identity & Origin")) ]
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Traits, TEXT("4. Traits & Talents")) ]
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Attributes, TEXT("5. Attributes (Point Buy)")) ]
+							+ SWrapBox::Slot()[ MakeCreatorTabBtn(EIWCreatorTab::Appearance, TEXT("6. Appearance")) ]
+						]
+
+						// 2-Column Body: Live Portrait Card + Dynamic Tab Panel
+						+ SVerticalBox::Slot().FillHeight(1.0f)
 						[
 							SNew(SHorizontalBox)
 
-							// Left Column: Live Nano-Banana Portrait Preview & Class Card
-							+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 22.0f, 0.0f))
+							// Left Column: Portrait Preview, Build, Attributes Readout & Embark
+							+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 20.0f, 0.0f))
 							[
-								SNew(SBox)
-								.WidthOverride(240.0f)
+								SNew(SBox).WidthOverride(236.0f)
 								[
 									SNew(SVerticalBox)
-									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
 									[
-										SNew(SBorder)
-										.BorderImage(PortraitFrameBrush.Get())
-										.Padding(6.0f)
+										SNew(SBorder).BorderImage(PortraitFrameBrush.Get()).Padding(5.0f)
 										[
-											SNew(SBox)
-											.WidthOverride(196.0f)
-											.HeightOverride(196.0f)
+											SNew(SBox).WidthOverride(184.0f).HeightOverride(184.0f)
 											[
 												SAssignNew(CreatorPortraitImage, SImage)
 											]
 										]
 									]
-									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
 									[
 										SAssignNew(CreatorHeroPreviewNameText, STextBlock)
 										.Text(FText::FromString(DraftSpec.HeroName))
-										.Font(MakeHudFont(true, 15))
+										.Font(MakeHudFont(true, 14))
 										.ColorAndOpacity(FSlateColor(IvoryText))
 										.AutoWrapText(true)
 									]
-									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 									[
 										SAssignNew(CreatorBuildPreviewText, STextBlock)
-										.Text(FText::FromString(TEXT("Human Vanguard  ·  Exiled Noble")))
+										.Text(FText::FromString(TEXT("Human Vanguard · Exiled Noble")))
 										.Font(MakeHudFont(true, 10))
 										.ColorAndOpacity(FSlateColor(GoldText))
 										.AutoWrapText(true)
 									]
-									+ SVerticalBox::Slot().AutoHeight()
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
 									[
 										SAssignNew(CreatorClassDescText, STextBlock)
 										.Text(FText::FromString(GetArchetypeBlurb(DraftSpec.Archetype)))
-										.Font(MakeHudFont(false, 10))
+										.Font(MakeHudFont(false, 9))
 										.ColorAndOpacity(FSlateColor(MutedText))
 										.AutoWrapText(true)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+									[
+										SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(10.0f, 8.0f))
+										[
+											SAssignNew(CreatorStatsSummaryText, STextBlock)
+											.Text(FText::FromString(TEXT("MGT 15  AGI 13  RES 15\nINT 8   AWR 10  PRE 12")))
+											.Font(MakeHudFont(true, 9))
+											.ColorAndOpacity(FSlateColor(IvoryText))
+											.AutoWrapText(true)
+										]
+									]
+									+ SVerticalBox::Slot().FillHeight(1.0f) [ SNew(SSpacer) ]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(SBox).HeightOverride(42.0f)
+										[
+											SNew(SButton)
+											.ButtonStyle(&PrimaryGoldButtonStyle)
+											.HAlign(HAlign_Center)
+											.VAlign(VAlign_Center)
+											.OnClicked(this, &SIWGameHudWidget::OnBeginAdventureClicked)
+											[
+												SNew(STextBlock)
+												.Text(FText::FromString(TEXT("EMBARK ON ADVENTURE ->")))
+												.Font(MakeHudFont(true, 11))
+												.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+											]
+										]
 									]
 								]
 							]
 
-							// Right Column: Hero Name, Archetype, Race, Origin, Realm & Wrapped Premise
+							// Right Column: Dynamic 6-Tab Content
 							+ SHorizontalBox::Slot().FillWidth(1.0f)
 							[
-								SNew(SVerticalBox)
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
+								SNew(SScrollBox)
+								+ SScrollBox::Slot()
 								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("Hero Name")))
-									.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-								[
-									SAssignNew(HeroNameInput, SEditableTextBox)
-									.Style(&DarkInputStyle)
-									.Text(FText::FromString(DraftSpec.HeroName))
-									.OnTextChanged(this, &SIWGameHudWidget::OnHeroNameChanged)
-								]
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
-								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("Class Archetype")))
-									.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-								[
-									MakeCreatorRow(ClassOpts, true, false, false, ClassButtons)
-								]
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
-								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("Race")))
-									.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-								[
-									MakeCreatorRow(RaceOpts, false, true, false, RaceButtons)
-								]
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
-								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("Background Origin")))
-									.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-								[
-									MakeCreatorRow(OriginOpts, false, false, true, OriginButtons)
-								]
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
-								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("Starting Realm Preset & Custom Premise")))
-									.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
-								[
-									SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f))
-									+ SWrapBox::Slot()[ MakeRealmPill(TEXT("crypt"), TEXT("Sunken Crypt")) ]
-									+ SWrapBox::Slot()[ MakeRealmPill(TEXT("forest"), TEXT("Whispering Woods")) ]
-									+ SWrapBox::Slot()[ MakeRealmPill(TEXT("tavern"), TEXT("Ashen Tavern")) ]
-									+ SWrapBox::Slot()[ MakeRealmPill(TEXT("vampire"), TEXT("Sanguine Court")) ]
-									+ SWrapBox::Slot()[ MakeRealmPill(TEXT("abyss"), TEXT("Abyssal Rift")) ]
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-								[
-									SNew(SBox)
-									.HeightOverride(66.0f)
-									[
-										SAssignNew(PremiseTextInput, SMultiLineEditableTextBox)
-										.Style(&DarkInputStyle)
-										.AutoWrapText(true)
-										.Text(FText::FromString(DraftSpec.PremiseText))
-									]
-								]
-
-								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
-									[
-										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("Gemini API Key (Optional):")))
-										.Font(MakeHudFont(false, 9))
-										.ColorAndOpacity(FSlateColor(MutedText))
-									]
-									+ SHorizontalBox::Slot().FillWidth(1.0f)
-									[
-										SAssignNew(ApiKeyInput, SEditableTextBox)
-										.Style(&DarkInputStyle)
-										.IsPassword(true)
-										.HintText(FText::FromString(TEXT("Leave blank to use server .env key")))
-										.OnTextChanged(this, &SIWGameHudWidget::OnApiKeyChanged)
-									]
-								]
-
-								+ SVerticalBox::Slot().AutoHeight()
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
-									+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 10.0f, 0.0f))
-									[
-										SNew(SButton)
-										.ButtonStyle(&GhostButtonStyle)
-										.OnClicked(this, &SIWGameHudWidget::OnCloseCreatorClicked)
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("Back")))
-											.Font(MakeHudFont(true, 11))
-											.ColorAndOpacity(FSlateColor(IvoryText))
-										]
-									]
-									+ SHorizontalBox::Slot().AutoWidth()
-									[
-										SNew(SButton)
-										.ButtonStyle(&PrimaryGoldButtonStyle)
-										.OnClicked(this, &SIWGameHudWidget::OnBeginAdventureClicked)
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("BEGIN ADVENTURE")))
-											.Font(MakeHudFont(true, 11))
-											.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
-										]
-									]
+									SAssignNew(CreatorTabContentBox, SVerticalBox)
 								]
 							]
 						]
@@ -1339,11 +1850,27 @@ void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 	CurrentMode = NewMode;
 	if (LandingRoot.IsValid())
 	{
-		LandingRoot->SetVisibility(NewMode == EIWHudMode::Landing ? EVisibility::Visible : EVisibility::Collapsed);
+		LandingRoot->SetVisibility(NewMode == EIWHudMode::Landing ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+	}
+	if (ForgeAdventureRoot.IsValid())
+	{
+		ForgeAdventureRoot->SetVisibility(NewMode == EIWHudMode::ForgeAdventure ? EVisibility::Visible : EVisibility::Collapsed);
 	}
 	if (CreatorRoot.IsValid())
 	{
 		CreatorRoot->SetVisibility(NewMode == EIWHudMode::CharacterCreator ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (HeroVaultRoot.IsValid())
+	{
+		HeroVaultRoot->SetVisibility(NewMode == EIWHudMode::HeroVault ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (SavedGamesRoot.IsValid())
+	{
+		SavedGamesRoot->SetVisibility(NewMode == EIWHudMode::SavedGames ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (RulesCodexRoot.IsValid())
+	{
+		RulesCodexRoot->SetVisibility(NewMode == EIWHudMode::RulesCodex ? EVisibility::Visible : EVisibility::Collapsed);
 	}
 	if (ApiKeyRoot.IsValid())
 	{
@@ -1372,15 +1899,24 @@ void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 		{
 			ModalApiKeyInput->SetText(FText::FromString(Bridge->CustomGeminiApiKey));
 		}
-		if (NewMode == EIWHudMode::CharacterCreator && ApiKeyInput.IsValid())
-		{
-			ApiKeyInput->SetText(FText::FromString(Bridge->CustomGeminiApiKey));
-		}
 	}
 
-	if (NewMode == EIWHudMode::CharacterCreator)
+	if (NewMode == EIWHudMode::ForgeAdventure)
+	{
+		RebuildForgeContents();
+	}
+	else if (NewMode == EIWHudMode::CharacterCreator)
 	{
 		RefreshCreatorVisuals();
+		RebuildCreatorTabContent();
+	}
+	else if (NewMode == EIWHudMode::HeroVault)
+	{
+		RebuildHeroVaultContents();
+	}
+	else if (NewMode == EIWHudMode::SavedGames)
+	{
+		RebuildSavedGamesContents();
 	}
 }
 
@@ -1439,7 +1975,33 @@ void SIWGameHudWidget::RefreshAll()
 
 	if (ContinueSaveBtn.IsValid())
 	{
-		ContinueSaveBtn->SetVisibility(Bridge->HasAnySaveSlot() ? EVisibility::Visible : EVisibility::Collapsed);
+		const int32 SaveCount = Bridge->CountSaveSlots();
+		ContinueSaveBtn->SetVisibility(SaveCount > 0 ? EVisibility::Visible : EVisibility::Collapsed);
+		if (LandingSavedCountText.IsValid())
+		{
+			LandingSavedCountText->SetText(FText::FromString(SaveCount > 0
+				? FString::Printf(TEXT("Saved Games (%d)"), SaveCount)
+				: TEXT("Saved Games")));
+		}
+		if (LandingContinueSummaryText.IsValid() && SaveCount > 0)
+		{
+			for (int32 S = 1; S <= 3; ++S)
+			{
+				const FString Summary = Bridge->GetSaveSlotSummary(S);
+				if (Summary != TEXT("Empty Slot"))
+				{
+					LandingContinueSummaryText->SetText(FText::FromString(Summary));
+					break;
+				}
+			}
+		}
+	}
+	if (LandingVaultCountText.IsValid())
+	{
+		const int32 VaultCount = Bridge->LoadVaultHeroes().Num();
+		LandingVaultCountText->SetText(FText::FromString(VaultCount > 0
+			? FString::Printf(TEXT("Hero Vault (%d)"), VaultCount)
+			: TEXT("Hero Vault")));
 	}
 
 	RefreshInitiativeBar();
@@ -1625,6 +2187,58 @@ void SIWGameHudWidget::SetStatusBanner(const FString& StatusText)
 	}
 }
 
+void SIWGameHudWidget::GetBaseAttributesForClass(const FString& Archetype, int32 OutAttrs[6])
+{
+	const FString L = Archetype.ToLower();
+	if (L == TEXT("shadowblade")) { OutAttrs[0]=10; OutAttrs[1]=16; OutAttrs[2]=12; OutAttrs[3]=12; OutAttrs[4]=12; OutAttrs[5]=10; }
+	else if (L == TEXT("arcanist")) { OutAttrs[0]=8; OutAttrs[1]=12; OutAttrs[2]=10; OutAttrs[3]=16; OutAttrs[4]=12; OutAttrs[5]=12; }
+	else if (L == TEXT("warden")) { OutAttrs[0]=13; OutAttrs[1]=10; OutAttrs[2]=13; OutAttrs[3]=10; OutAttrs[4]=15; OutAttrs[5]=11; }
+	else if (L == TEXT("ranger")) { OutAttrs[0]=11; OutAttrs[1]=15; OutAttrs[2]=12; OutAttrs[3]=10; OutAttrs[4]=14; OutAttrs[5]=10; }
+	else if (L == TEXT("bard")) { OutAttrs[0]=9; OutAttrs[1]=13; OutAttrs[2]=11; OutAttrs[3]=12; OutAttrs[4]=11; OutAttrs[5]=16; }
+	else if (L == TEXT("warlock")) { OutAttrs[0]=9; OutAttrs[1]=12; OutAttrs[2]=12; OutAttrs[3]=13; OutAttrs[4]=11; OutAttrs[5]=15; }
+	else if (L == TEXT("monk")) { OutAttrs[0]=12; OutAttrs[1]=15; OutAttrs[2]=13; OutAttrs[3]=10; OutAttrs[4]=14; OutAttrs[5]=8; }
+	else { OutAttrs[0]=14; OutAttrs[1]=12; OutAttrs[2]=14; OutAttrs[3]=8; OutAttrs[4]=10; OutAttrs[5]=12; }
+}
+
+void SIWGameHudWidget::GetRacialBonuses(const FString& Race, int32 OutBonuses[6])
+{
+	for (int32 i = 0; i < 6; ++i) OutBonuses[i] = 0;
+	const FString L = Race.ToLower();
+	if (L == TEXT("human")) { OutBonuses[0] = 1; OutBonuses[1] = 1; OutBonuses[2] = 1; }
+	else if (L == TEXT("elf")) { OutBonuses[1] = 2; OutBonuses[4] = 1; }
+	else if (L == TEXT("dwarf")) { OutBonuses[2] = 2; OutBonuses[0] = 1; }
+	else if (L == TEXT("halfling")) { OutBonuses[1] = 2; OutBonuses[5] = 1; }
+	else if (L == TEXT("tiefling")) { OutBonuses[5] = 2; OutBonuses[3] = 1; }
+	else if (L == TEXT("dragonborn")) { OutBonuses[0] = 2; OutBonuses[5] = 1; }
+	else if (L == TEXT("orc")) { OutBonuses[0] = 2; OutBonuses[2] = 1; }
+	else if (L == TEXT("gnome")) { OutBonuses[3] = 2; OutBonuses[1] = 1; }
+}
+
+void SIWGameHudWidget::ComputeFinalAttributes(int32 OutFinal[6]) const
+{
+	int32 Bonuses[6];
+	GetRacialBonuses(DraftSpec.Race, Bonuses);
+	OutFinal[0] = DraftSpec.Might + Bonuses[0];
+	OutFinal[1] = DraftSpec.Agility + Bonuses[1];
+	OutFinal[2] = DraftSpec.Resilience + Bonuses[2];
+	OutFinal[3] = DraftSpec.Intellect + Bonuses[3];
+	OutFinal[4] = DraftSpec.Awareness + Bonuses[4];
+	OutFinal[5] = DraftSpec.Presence + Bonuses[5];
+}
+
+void SIWGameHudWidget::ResetAttributesForClass(const FString& Archetype)
+{
+	int32 Base[6];
+	GetBaseAttributesForClass(Archetype, Base);
+	DraftSpec.Might = Base[0];
+	DraftSpec.Agility = Base[1];
+	DraftSpec.Resilience = Base[2];
+	DraftSpec.Intellect = Base[3];
+	DraftSpec.Awareness = Base[4];
+	DraftSpec.Presence = Base[5];
+	CreatorPointsRemaining = 4;
+}
+
 void SIWGameHudWidget::RefreshCreatorVisuals()
 {
 	if (CreatorHeroPreviewNameText.IsValid())
@@ -1644,11 +2258,25 @@ void SIWGameHudWidget::RefreshCreatorVisuals()
 	{
 		CreatorClassDescText->SetText(FText::FromString(GetArchetypeBlurb(DraftSpec.Archetype)));
 	}
-	if (CreatorRealmBadgeText.IsValid())
+	if (CreatorPremiseSummaryText.IsValid())
 	{
-		CreatorRealmBadgeText->SetText(FText::FromString(FString::Printf(
-			TEXT("Realm: %s"),
-			DraftSpec.PremiseTitle.IsEmpty() ? *FormatDisplayLabel(DraftSpec.PremiseTheme) : *DraftSpec.PremiseTitle)));
+		const FString Title = DraftSpec.PremiseTitle.IsEmpty()
+			? FormatDisplayLabel(UIWGameBridgeSubsystem::DetectThemeFromPremiseText(DraftSpec.PremiseText, TEXT("")))
+			: DraftSpec.PremiseTitle;
+		CreatorPremiseSummaryText->SetText(FText::FromString(FString::Printf(
+			TEXT("Saga: %s (Lv %d)  —  \"%s\""),
+			*Title, DraftSpec.StartingLevel,
+			DraftSpec.PremiseText.Len() > 86 ? *(DraftSpec.PremiseText.Left(83) + TEXT("...")) : *DraftSpec.PremiseText)));
+	}
+	if (CreatorStatsSummaryText.IsValid())
+	{
+		int32 F[6];
+		ComputeFinalAttributes(F);
+		CreatorStatsSummaryText->SetText(FText::FromString(FString::Printf(
+			TEXT("MGT %s   AGI %s   RES %s\nINT %s   AWR %s   PRE %s\nTraits: %d selected"),
+			*FormatAttrMod(F[0]), *FormatAttrMod(F[1]), *FormatAttrMod(F[2]),
+			*FormatAttrMod(F[3]), *FormatAttrMod(F[4]), *FormatAttrMod(F[5]),
+			DraftSpec.Traits.Num())));
 	}
 
 	if (CreatorPortraitImage.IsValid())
@@ -1660,7 +2288,7 @@ void SIWGameHudWidget::RefreshCreatorVisuals()
 				if (!CreatorPortraitBrush.IsValid())
 				{
 					CreatorPortraitBrush = MakeShared<FSlateBrush>();
-					CreatorPortraitBrush->ImageSize = FVector2D(196.0f, 196.0f);
+					CreatorPortraitBrush->ImageSize = FVector2D(184.0f, 184.0f);
 					CreatorPortraitBrush->DrawAs = ESlateBrushDrawType::Image;
 				}
 				CreatorPortraitBrush->SetResourceObject(Tex);
@@ -1669,33 +2297,484 @@ void SIWGameHudWidget::RefreshCreatorVisuals()
 		}
 	}
 
-	for (const TPair<FString, TSharedPtr<SButton>>& Pair : ClassButtons)
+	for (const TPair<EIWCreatorTab, TSharedPtr<SButton>>& Pair : CreatorTabButtons)
 	{
 		if (Pair.Value.IsValid())
 		{
-			Pair.Value->SetButtonStyle(Pair.Key.Equals(DraftSpec.Archetype, ESearchCase::IgnoreCase) ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+			Pair.Value->SetButtonStyle(Pair.Key == ActiveCreatorTab ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
 		}
 	}
-	for (const TPair<FString, TSharedPtr<SButton>>& Pair : RaceButtons)
+}
+
+void SIWGameHudWidget::RebuildCreatorTabContent()
+{
+	if (!CreatorTabContentBox.IsValid()) return;
+	CreatorTabContentBox->ClearChildren();
+
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
+	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+
+	if (ActiveCreatorTab == EIWCreatorTab::Class)
 	{
-		if (Pair.Value.IsValid())
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE CLASS ARCHETYPE"))).Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+		const TArray<FString> Classes = { TEXT("vanguard"), TEXT("shadowblade"), TEXT("arcanist"), TEXT("warden"), TEXT("ranger"), TEXT("bard"), TEXT("warlock"), TEXT("monk") };
+		for (const FString& CId : Classes)
 		{
-			Pair.Value->SetButtonStyle(Pair.Key.Equals(DraftSpec.Race, ESearchCase::IgnoreCase) ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+			const bool bSel = CId.Equals(DraftSpec.Archetype, ESearchCase::IgnoreCase);
+			int32 Base[6];
+			GetBaseAttributesForClass(CId, Base);
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 3.0f))
+			[
+				SNew(SButton)
+				.ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnSelectClass, CId)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[ SNew(STextBlock).Text(FText::FromString(FormatDisplayLabel(CId))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(bSel ? GoldText : IvoryText)) ]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("MGT %d  AGI %d  RES %d  INT %d  AWR %d  PRE %d"), Base[0], Base[1], Base[2], Base[3], Base[4], Base[5]))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(MutedText)) ]
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(GetArchetypeBlurb(CId))).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText)).AutoWrapText(true) ]
+				]
+			];
 		}
 	}
-	for (const TPair<FString, TSharedPtr<SButton>>& Pair : OriginButtons)
+	else if (ActiveCreatorTab == EIWCreatorTab::Race)
 	{
-		if (Pair.Value.IsValid())
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE LINEAGE & RACE"))).Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+		struct FRaceDesc { const TCHAR* Id; const TCHAR* Bonus; const TCHAR* Desc; };
+		static const FRaceDesc Races[] = {
+			{ TEXT("human"), TEXT("+1 Might, +1 Agility, +1 Resilience  ·  3 Traits Max"), TEXT("Versatile pathfinders adaptable to any frontier or arcane order.") },
+			{ TEXT("elf"), TEXT("+2 Agility, +1 Awareness"), TEXT("Graceful immortals with razor senses and ancestral spellcraft.") },
+			{ TEXT("dwarf"), TEXT("+2 Resilience, +1 Might"), TEXT("Mountain-forged stalwarts resistant to poison, blade, and fear.") },
+			{ TEXT("halfling"), TEXT("+2 Agility, +1 Presence"), TEXT("Nimble, brave, and uncannily fortunate in lethal ambushes.") },
+			{ TEXT("tiefling"), TEXT("+2 Presence, +1 Intellect"), TEXT("Horned scions bearing infernal sparks and razor charisma.") },
+			{ TEXT("dragonborn"), TEXT("+2 Might, +1 Presence"), TEXT("Draconic warriors commanding awe, steel, and elemental breath.") },
+			{ TEXT("orc"), TEXT("+2 Might, +1 Resilience"), TEXT("Relentless frontliners fueled by fierce battle endurance.") },
+			{ TEXT("gnome"), TEXT("+2 Intellect, +1 Agility"), TEXT("Ingenious tinkerers and rune scholars with bright curiosity.") },
+		};
+		for (const FRaceDesc& R : Races)
 		{
-			Pair.Value->SetButtonStyle(Pair.Key.Equals(DraftSpec.Origin, ESearchCase::IgnoreCase) ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+			const bool bSel = DraftSpec.Race.Equals(R.Id, ESearchCase::IgnoreCase);
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 3.0f))
+			[
+				SNew(SButton)
+				.ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnSelectRace, FString(R.Id))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[ SNew(STextBlock).Text(FText::FromString(FormatDisplayLabel(R.Id))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(bSel ? GoldText : IvoryText)) ]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[ SNew(STextBlock).Text(FText::FromString(R.Bonus)).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.45f, 0.88f, 0.62f, 1.0f))) ]
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(R.Desc)).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText)).AutoWrapText(true) ]
+				]
+			];
 		}
 	}
-	for (const TPair<FString, TSharedPtr<SButton>>& Pair : RealmButtons)
+	else if (ActiveCreatorTab == EIWCreatorTab::Origin)
+	{
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("HERO NAME & PRONOUNS"))).Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+			[
+				SAssignNew(HeroNameInput, SEditableTextBox)
+				.Style(&DarkInputStyle)
+				.Text(FText::FromString(DraftSpec.HeroName))
+				.OnTextChanged(this, &SIWGameHudWidget::OnHeroNameChanged)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnRollRandomNameClicked)
+				[ SNew(STextBlock).Text(FText::FromString(TEXT("Roll Name"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText)) ]
+			]
+		];
+
+		TSharedRef<SHorizontalBox> PronounsRow = SNew(SHorizontalBox);
+		for (const FString& P : { FString(TEXT("they/them")), FString(TEXT("she/her")), FString(TEXT("he/him")) })
+		{
+			const bool bSel = DraftSpec.Pronouns.Equals(P, ESearchCase::IgnoreCase);
+			PronounsRow->AddSlot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+			[
+				SNew(SButton).ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnSelectPronouns, P)
+				[ SNew(STextBlock).Text(FText::FromString(P)).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+			];
+		}
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))[ PronounsRow ];
+
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("BACKGROUND ORIGIN"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+		TSharedRef<SWrapBox> OriginsWrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f));
+		for (const FString& Orig : { FString(TEXT("exiled_noble")), FString(TEXT("ashwaste_survivor")), FString(TEXT("wandering_scholar")), FString(TEXT("street_shadow")), FString(TEXT("temple_foundling")), FString(TEXT("pit_fighter")) })
+		{
+			const bool bSel = DraftSpec.Origin.Equals(Orig, ESearchCase::IgnoreCase);
+			OriginsWrap->AddSlot()
+			[
+				SNew(SButton).ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnSelectOrigin, Orig)
+				[ SNew(STextBlock).Text(FText::FromString(FormatDisplayLabel(Orig))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+			];
+		}
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))[ OriginsWrap ];
+
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("CHARACTER BIO / BACKSTORY (Read by AI DM)"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ];
+		CreatorTabContentBox->AddSlot().AutoHeight()
+		[
+			SNew(SBox).HeightOverride(82.0f)
+			[
+				SAssignNew(BioInput, SMultiLineEditableTextBox)
+				.Style(&DarkInputStyle)
+				.AutoWrapText(true)
+				.Text(FText::FromString(DraftSpec.Bio))
+				.OnTextChanged(this, &SIWGameHudWidget::OnBioChanged)
+			]
+		];
+	}
+	else if (ActiveCreatorTab == EIWCreatorTab::Traits)
+	{
+		const int32 MaxTraits = DraftSpec.Race.Equals(TEXT("human"), ESearchCase::IgnoreCase) ? 3 : 2;
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(FString::Printf(TEXT("TRAITS & TALENTS (%d/%d Selected)"), DraftSpec.Traits.Num(), MaxTraits)))
+			.Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText))
+		];
+
+		for (const FIWTraitDef& Tr : GTraitsCatalog)
+		{
+			if (FCString::Strlen(Tr.AllowedClass) > 0 && !DraftSpec.Archetype.Equals(Tr.AllowedClass, ESearchCase::IgnoreCase))
+			{
+				continue;
+			}
+			const bool bSel = DraftSpec.Traits.Contains(FString(Tr.Id));
+			const FString Badge = FCString::Strlen(Tr.AllowedClass) > 0 ? FormatDisplayLabel(Tr.AllowedClass) : TEXT("Universal");
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 3.0f))
+			[
+				SNew(SButton)
+				.ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnToggleTrait, FString(Tr.Id))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s %s"), bSel ? TEXT("✓") : TEXT("○"), Tr.Name))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(bSel ? GoldText : IvoryText)) ]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[ SNew(STextBlock).Text(FText::FromString(Badge)).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(MutedText)) ]
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(Tr.Summary)).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText)).AutoWrapText(true) ]
+				]
+			];
+		}
+	}
+	else if (ActiveCreatorTab == EIWCreatorTab::Attributes)
+	{
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(FString::Printf(TEXT("POINT-BUY ATTRIBUTES  (%d Points Remaining)"), CreatorPointsRemaining)))
+			.Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText))
+		];
+
+		struct FAttrInfo { const TCHAR* Name; const TCHAR* Desc; };
+		static const FAttrInfo AttrInfos[6] = {
+			{ TEXT("Might"), TEXT("Melee weapon attacks, physical damage & shoving.") },
+			{ TEXT("Agility"), TEXT("Ranged attacks, stealth, reflex saves & initiative.") },
+			{ TEXT("Resilience"), TEXT("Max Hit Points, stamina & poison/cold resistance.") },
+			{ TEXT("Intellect"), TEXT("Arcane spellcraft, elemental damage & lore checks.") },
+			{ TEXT("Awareness"), TEXT("Divine healing magnitude, perception & trap detection.") },
+			{ TEXT("Presence"), TEXT("Persuasion, intimidation, bardic/warlock magic.") },
+		};
+		const int32 BaseArr[6] = { DraftSpec.Might, DraftSpec.Agility, DraftSpec.Resilience, DraftSpec.Intellect, DraftSpec.Awareness, DraftSpec.Presence };
+		int32 Bonuses[6];
+		GetRacialBonuses(DraftSpec.Race, Bonuses);
+
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const int32 FinalScore = BaseArr[i] + Bonuses[i];
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 4.0f))
+			[
+				SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(12.0f, 8.0f))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[ SNew(STextBlock).Text(FText::FromString(AttrInfos[i].Name)).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+						+ SVerticalBox::Slot().AutoHeight()
+						[ SNew(STextBlock).Text(FText::FromString(AttrInfos[i].Desc)).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText)) ]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.0f, 0.0f))
+					[
+						SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnAdjustAttribute, i, -1)
+						[ SNew(STextBlock).Text(FText::FromString(TEXT(" - "))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(6.0f, 0.0f))
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Bonuses[i] > 0
+							? FString::Printf(TEXT("%s (+%d Race)"), *FormatAttrMod(FinalScore), Bonuses[i])
+							: FormatAttrMod(FinalScore)))
+						.Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(GoldText))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.0f, 0.0f, 0.0f, 0.0f))
+					[
+						SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnAdjustAttribute, i, 1)
+						[ SNew(STextBlock).Text(FText::FromString(TEXT(" + "))).Font(MakeHudFont(true, 11)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+					]
+				]
+			];
+		}
+	}
+	else // Appearance
+	{
+		auto AddAppSection = [this, &IvoryText, &GoldText](const FString& Heading, const FString& Category, const FString& CurrentVal, const TArray<FString>& Options)
+		{
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 4.0f, 0.0f, 3.0f))
+			[ SNew(STextBlock).Text(FText::FromString(Heading)).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+			TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 6.0f));
+			for (const FString& Opt : Options)
+			{
+				const bool bSel = Opt.Equals(CurrentVal, ESearchCase::IgnoreCase);
+				Wrap->AddSlot()
+				[
+					SNew(SButton).ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnSelectAppearanceOption, Category, Opt)
+					[ SNew(STextBlock).Text(FText::FromString(FormatDisplayLabel(Opt))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+				];
+			}
+			CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))[ Wrap ];
+		};
+
+		CreatorTabContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("APPEARANCE & GEAR LOADOUT"))).Font(MakeTitleFont(12, false)).ColorAndOpacity(FSlateColor(GoldText)) ];
+
+		AddAppSection(TEXT("ARMOR STYLE"), TEXT("armorTheme"), DraftSpec.ArmorTheme, { TEXT("medieval"), TEXT("wilderness"), TEXT("celestial"), TEXT("steampunk"), TEXT("scifi") });
+		AddAppSection(TEXT("BODY BUILD"), TEXT("bodyType"), DraftSpec.BodyType, { TEXT("bulky"), TEXT("muscular"), TEXT("average"), TEXT("slender"), TEXT("robed") });
+		AddAppSection(TEXT("WEAPON LOADOUT"), TEXT("weaponStyle"), DraftSpec.WeaponStyle, { TEXT("sword_shield"), TEXT("dual_daggers"), TEXT("staff"), TEXT("bow"), TEXT("greatsword"), TEXT("wand_orb"), TEXT("unarmed") });
+		AddAppSection(TEXT("HEADGEAR"), TEXT("headgear"), DraftSpec.Headgear, { TEXT("none"), TEXT("helm"), TEXT("winged_helm"), TEXT("horned_helm"), TEXT("hood"), TEXT("wizard_hat"), TEXT("circlet"), TEXT("halo"), TEXT("horns") });
+	}
+}
+
+void SIWGameHudWidget::RebuildForgeContents()
+{
+	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
+	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+
+	if (ForgeSavedPromptsBox.IsValid())
+	{
+		ForgeSavedPromptsBox->ClearChildren();
+		const TArray<FIWSavedPremise> Prompts = Bridge ? Bridge->LoadSavedPremises() : TArray<FIWSavedPremise>();
+		if (Prompts.Num() == 0)
+		{
+			ForgeSavedPromptsBox->AddSlot()
+			[ SNew(STextBlock).Text(FText::FromString(TEXT("No saved prompts yet — write any premise below or click Random Prompt!"))).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText)) ];
+		}
+		else
+		{
+			for (const FIWSavedPremise& P : Prompts)
+			{
+				const bool bSel = (!ActiveSavedPremiseId.IsEmpty() && ActiveSavedPremiseId == P.Id);
+				const FString Label = !P.Title.IsEmpty() ? P.Title : (P.Text.Len() > 32 ? P.Text.Left(29) + TEXT("...") : P.Text);
+				ForgeSavedPromptsBox->AddSlot()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnForgeSelectSavedPremise, P)
+						[ SNew(STextBlock).Text(FText::FromString(Label)).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(bSel ? GoldText : IvoryText)) ]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(2.0f, 0.0f, 0.0f, 0.0f))
+					[
+						SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnForgeDeleteSavedPremise, P.Id)
+						[ SNew(STextBlock).Text(FText::FromString(TEXT("✕"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.45f, 0.45f, 1.0f))) ]
+					]
+				];
+			}
+		}
+	}
+
+	if (ForgeDmSensesText.IsValid())
+	{
+		const FString Sensed = UIWGameBridgeSubsystem::DetectThemeFromPremiseText(DraftSpec.PremiseText, DraftSpec.PremiseTitle);
+		ForgeDmSensesText->SetText(FText::FromString(FString::Printf(TEXT("DM Senses Starting Biome: %s"), *FormatDisplayLabel(Sensed))));
+	}
+
+	for (const TPair<int32, TSharedPtr<SButton>>& Pair : ForgeLevelButtons)
 	{
 		if (Pair.Value.IsValid())
 		{
-			Pair.Value->SetButtonStyle(Pair.Key.Equals(DraftSpec.PremiseTheme, ESearchCase::IgnoreCase) ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+			Pair.Value->SetButtonStyle(Pair.Key == DraftSpec.StartingLevel ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
 		}
+	}
+	if (ForgeLevelDescText.IsValid())
+	{
+		for (const FIWStartingTierInfo& Tier : GStartingTiers)
+		{
+			if (Tier.Level == DraftSpec.StartingLevel)
+			{
+				ForgeLevelDescText->SetText(FText::FromString(Tier.Desc));
+				break;
+			}
+		}
+	}
+
+	if (ForgeVaultChampionsBox.IsValid())
+	{
+		ForgeVaultChampionsBox->ClearChildren();
+		const bool bCreateNew = SelectedVaultChampionId.IsEmpty();
+		ForgeVaultChampionsBox->AddSlot()
+		[
+			SNew(SButton).ButtonStyle(bCreateNew ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+			.OnClicked(this, &SIWGameHudWidget::OnForgeSelectChampion, FString())
+			[ SNew(STextBlock).Text(FText::FromString(TEXT("Create New Hero"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(bCreateNew ? GoldText : IvoryText)) ]
+		];
+
+		const TArray<FIWHeroCreationSpec> Vault = Bridge ? Bridge->LoadVaultHeroes() : TArray<FIWHeroCreationSpec>();
+		for (const FIWHeroCreationSpec& H : Vault)
+		{
+			const bool bSel = (!SelectedVaultChampionId.IsEmpty() && SelectedVaultChampionId == H.HeroId);
+			ForgeVaultChampionsBox->AddSlot()
+			[
+				SNew(SButton).ButtonStyle(bSel ? &PillSelectedButtonStyle : &PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnForgeSelectChampion, H.HeroId)
+				[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s (%s %s)"), *H.HeroName, *FormatDisplayLabel(H.Race), *FormatDisplayLabel(H.Archetype)))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(bSel ? GoldText : IvoryText)) ]
+			];
+		}
+	}
+
+	if (ForgeEmbarkBtnText.IsValid())
+	{
+		if (SelectedVaultChampionId.IsEmpty())
+		{
+			ForgeEmbarkBtnText->SetText(FText::FromString(TEXT("Create Hero & Begin ->")));
+		}
+		else
+		{
+			ForgeEmbarkBtnText->SetText(FText::FromString(FString::Printf(TEXT("Embark with %s ->"), *DraftSpec.HeroName)));
+		}
+	}
+}
+
+void SIWGameHudWidget::RebuildHeroVaultContents()
+{
+	if (!HeroVaultListBox.IsValid()) return;
+	HeroVaultListBox->ClearChildren();
+	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	const TArray<FIWHeroCreationSpec> Vault = Bridge ? Bridge->LoadVaultHeroes() : TArray<FIWHeroCreationSpec>();
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
+	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+
+	if (Vault.Num() == 0)
+	{
+		HeroVaultListBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 10.0f))
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(MakeHudFont(false, 11)).ColorAndOpacity(FSlateColor(MutedText))
+			.Text(FText::FromString(TEXT("Your Hero Vault is currently empty. Create a character in the Hero Creation Studio and embark on an adventure to archive heroes here!")))
+		];
+		return;
+	}
+
+	for (const FIWHeroCreationSpec& H : Vault)
+	{
+		HeroVaultListBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 4.0f))
+		[
+			SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(14.0f, 10.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(H.HeroName)).Font(MakeTitleFont(13, false)).ColorAndOpacity(FSlateColor(GoldText)) ]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s %s · %s · MGT %d AGI %d RES %d INT %d AWR %d PRE %d"), *FormatDisplayLabel(H.Race), *FormatDisplayLabel(H.Archetype), *FormatDisplayLabel(H.Origin), H.Might, H.Agility, H.Resilience, H.Intellect, H.Awareness, H.Presence))).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(IvoryText)).AutoWrapText(true) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(6.0f, 0.0f))
+				[
+					SNew(SButton).ButtonStyle(&PrimaryGoldButtonStyle).OnClicked(this, &SIWGameHudWidget::OnLoadHeroFromVault, H, true)
+					[ SNew(STextBlock).Text(FText::FromString(TEXT("Take to Forge"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+				[
+					SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnLoadHeroFromVault, H, false)
+					[ SNew(STextBlock).Text(FText::FromString(TEXT("Edit"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnDeleteHeroFromVault, H.HeroId)
+					[ SNew(STextBlock).Text(FText::FromString(TEXT("Delete"))).Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.45f, 0.45f, 1.0f))) ]
+				]
+			]
+		];
+	}
+}
+
+void SIWGameHudWidget::RebuildSavedGamesContents()
+{
+	if (!SavedGamesListBox.IsValid()) return;
+	SavedGamesListBox->ClearChildren();
+	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	if (!Bridge) return;
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
+	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+
+	for (int32 SlotIdx = 1; SlotIdx <= 3; ++SlotIdx)
+	{
+		const FString Summary = Bridge->GetSaveSlotSummary(SlotIdx);
+		const bool bHasSave = (Summary != TEXT("Empty Slot"));
+		SavedGamesListBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 4.0f))
+		[
+			SNew(SBorder).BorderImage(bHasSave ? CardSelectedBrush.Get() : CardNormalBrush.Get()).Padding(FMargin(14.0f, 10.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("CAMPAIGN SLOT %d"), SlotIdx))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ]
+					+ SVerticalBox::Slot().AutoHeight()
+					[ SNew(STextBlock).Text(FText::FromString(Summary)).Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(bHasSave ? IvoryText : MutedText)) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SButton).ButtonStyle(bHasSave ? &PrimaryGoldButtonStyle : &GhostButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnLoadSlotClicked, SlotIdx)
+					[ SNew(STextBlock).Text(FText::FromString(bHasSave ? TEXT("▶ Resume") : TEXT("Empty"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+				]
+			]
+		];
 	}
 }
 
@@ -1806,57 +2885,47 @@ void SIWGameHudWidget::OnApiKeyChanged(const FText& NewText)
 
 FReply SIWGameHudWidget::OnSelectClass(FString ClassId)
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
 	DraftSpec.Archetype = ClassId;
+	ResetAttributesForClass(ClassId);
+	DraftSpec.Traits.Empty();
+	DraftSpec.Traits.Add(TEXT("tenacious_spirit"));
+	for (const FIWTraitDef& Tr : GTraitsCatalog)
+	{
+		if (DraftSpec.Archetype.Equals(Tr.AllowedClass, ESearchCase::IgnoreCase))
+		{
+			DraftSpec.Traits.Add(FString(Tr.Id));
+			break;
+		}
+	}
 	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
 	return FReply::Handled();
 }
 
 FReply SIWGameHudWidget::OnSelectRace(FString RaceId)
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
 	DraftSpec.Race = RaceId;
+	const int32 MaxTraits = DraftSpec.Race.Equals(TEXT("human"), ESearchCase::IgnoreCase) ? 3 : 2;
+	if (DraftSpec.Traits.Num() > MaxTraits) DraftSpec.Traits.SetNum(MaxTraits);
 	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
 	return FReply::Handled();
 }
 
 FReply SIWGameHudWidget::OnSelectOrigin(FString OriginId)
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
 	DraftSpec.Origin = OriginId;
 	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
 	return FReply::Handled();
 }
 
 FReply SIWGameHudWidget::OnSelectWorldPreset(FString PresetId)
 {
 	DraftSpec.PremiseTheme = PresetId;
-	if (PresetId == TEXT("crypt"))
-	{
-		DraftSpec.PremiseTitle = TEXT("The Sunken Crypt of Ash");
-		DraftSpec.PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase, carrying ancient incense and danger.");
-	}
-	else if (PresetId == TEXT("forest"))
-	{
-		DraftSpec.PremiseTitle = TEXT("Camp in the Whispering Woods");
-		DraftSpec.PremiseText = TEXT("Deep within the ancient canopy of the Whispering Woods, firelight dances across towering pines while strange tracks circle the stone shrine.");
-	}
-	else if (PresetId == TEXT("tavern"))
-	{
-		DraftSpec.PremiseTitle = TEXT("The Hearth & Tankard");
-		DraftSpec.PremiseText = TEXT("Stepping out of an autumn storm into the Hearth & Tankard tavern, the barkeep slides over a sealed bounty parchment with a warning glance.");
-	}
-	else if (PresetId == TEXT("vampire"))
-	{
-		DraftSpec.PremiseTitle = TEXT("The Sanguine Court");
-		DraftSpec.PremiseText = TEXT("Beneath crimson stained glass in a candlelit gothic cathedral, silver goblets glint as vampire courtiers turn their gaze toward your party.");
-	}
-	else
-	{
-		DraftSpec.PremiseTitle = TEXT("Edge of the Abyssal Rift");
-		DraftSpec.PremiseText = TEXT("Violent amethyst lightning tears open reality above obsidian ruins as eldritch cultists chant beside an unstable Infinity Rift.");
-	}
-	if (PremiseTextInput.IsValid())
-	{
-		PremiseTextInput->SetText(FText::FromString(DraftSpec.PremiseText));
-	}
 	RefreshCreatorVisuals();
 	return FReply::Handled();
 }
@@ -1867,27 +2936,422 @@ FReply SIWGameHudWidget::OnBeginAdventureClicked()
 	{
 		DraftSpec.HeroName = HeroNameInput->GetText().ToString().TrimStartAndEnd();
 	}
-	if (PremiseTextInput.IsValid())
+	if (BioInput.IsValid())
 	{
-		DraftSpec.PremiseText = PremiseTextInput->GetText().ToString().TrimStartAndEnd();
+		DraftSpec.Bio = BioInput->GetText().ToString().TrimStartAndEnd();
 	}
-	if (ApiKeyInput.IsValid())
+	if (DraftSpec.HeroName.IsEmpty()) DraftSpec.HeroName = TEXT("Brannoc Ironvow");
+	if (DraftSpec.HeroId.IsEmpty())
 	{
-		if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
-		{
-			const FString Entered = ApiKeyInput->GetText().ToString().TrimStartAndEnd();
-			if (!Entered.IsEmpty() && Entered != Bridge->CustomGeminiApiKey)
-			{
-				Bridge->SaveGeminiApiKey(Entered);
-			}
-		}
+		DraftSpec.HeroId = FString::Printf(TEXT("hero_%lld"), FDateTime::UtcNow().ToUnixTimestamp());
 	}
+
 	SetHudMode(EIWHudMode::Playing);
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
+		Bridge->SaveHeroToVault(DraftSpec);
+		if (!DraftSpec.PremiseText.TrimStartAndEnd().IsEmpty())
+		{
+			FIWSavedPremise P;
+			P.Id = ActiveSavedPremiseId;
+			P.Title = DraftSpec.PremiseTitle;
+			P.Theme = UIWGameBridgeSubsystem::DetectThemeFromPremiseText(DraftSpec.PremiseText, DraftSpec.PremiseTitle);
+			P.Text = DraftSpec.PremiseText;
+			P.StartingLevel = DraftSpec.StartingLevel;
+			Bridge->SaveCustomPremise(P);
+		}
 		Bridge->StartCustomCampaign(DraftSpec);
 	}
 	return FReply::Handled();
+}
+
+void SIWGameHudWidget::HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme)
+{
+	DraftSpec.PremiseTitle = Title;
+	DraftSpec.PremiseText = Text;
+	DraftSpec.PremiseTheme = Theme.IsEmpty() ? TEXT("premise_driven") : Theme;
+	if (ForgeTitleInput.IsValid()) ForgeTitleInput->SetText(FText::FromString(DraftSpec.PremiseTitle));
+	if (ForgePremiseInput.IsValid()) ForgePremiseInput->SetText(FText::FromString(DraftSpec.PremiseText));
+	if (ForgeDmSensesText.IsValid())
+	{
+		const FString Sensed = !Theme.IsEmpty() ? Theme : UIWGameBridgeSubsystem::DetectThemeFromPremiseText(Text, Title);
+		ForgeDmSensesText->SetText(FText::FromString(FString::Printf(TEXT("DM Senses Starting Biome: %s"), *FormatDisplayLabel(Sensed))));
+	}
+}
+
+FReply SIWGameHudWidget::OnOpenForgeClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	PreviousModeBeforeCreator = EIWHudMode::Landing;
+	SetHudMode(EIWHudMode::ForgeAdventure);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCloseForgeClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	SetHudMode(PreviousModeBeforeCreator);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeRandomPromptClicked(FString Style)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_DiceRoll"), 0.55f);
+		Bridge->RequestGeneratePremise(TEXT(""), Style);
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeEnhancePromptClicked()
+{
+	if (ForgePremiseInput.IsValid()) DraftSpec.PremiseText = ForgePremiseInput->GetText().ToString();
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_SpellCast"), 0.55f);
+		Bridge->RequestGeneratePremise(DraftSpec.PremiseText, TEXT("standard"));
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeSavePromptClicked()
+{
+	if (ForgePremiseInput.IsValid()) DraftSpec.PremiseText = ForgePremiseInput->GetText().ToString().TrimStartAndEnd();
+	if (ForgeTitleInput.IsValid()) DraftSpec.PremiseTitle = ForgeTitleInput->GetText().ToString().TrimStartAndEnd();
+	if (DraftSpec.PremiseText.IsEmpty()) return FReply::Handled();
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		FIWSavedPremise P;
+		P.Id = ActiveSavedPremiseId;
+		P.Title = DraftSpec.PremiseTitle;
+		P.Theme = UIWGameBridgeSubsystem::DetectThemeFromPremiseText(DraftSpec.PremiseText, DraftSpec.PremiseTitle);
+		P.Text = DraftSpec.PremiseText;
+		P.StartingLevel = DraftSpec.StartingLevel;
+		Bridge->SaveCustomPremise(P);
+		RebuildForgeContents();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeQuickPlayClicked()
+{
+	if (ForgePremiseInput.IsValid()) DraftSpec.PremiseText = ForgePremiseInput->GetText().ToString().TrimStartAndEnd();
+	if (ForgeTitleInput.IsValid()) DraftSpec.PremiseTitle = ForgeTitleInput->GetText().ToString().TrimStartAndEnd();
+	if (DraftSpec.PremiseText.IsEmpty())
+	{
+		DraftSpec.PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase.");
+	}
+	FIWHeroCreationSpec QuickSpec = DraftSpec;
+	QuickSpec.HeroName = TEXT("Brannoc Ironvow");
+	QuickSpec.Archetype = TEXT("vanguard");
+	QuickSpec.Race = TEXT("human");
+	QuickSpec.Origin = TEXT("exiled_noble");
+	SetHudMode(EIWHudMode::Playing);
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_DiceSuccess"), 0.65f);
+		Bridge->StartCustomCampaign(QuickSpec);
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeEmbarkClicked()
+{
+	if (ForgePremiseInput.IsValid()) DraftSpec.PremiseText = ForgePremiseInput->GetText().ToString().TrimStartAndEnd();
+	if (ForgeTitleInput.IsValid()) DraftSpec.PremiseTitle = ForgeTitleInput->GetText().ToString().TrimStartAndEnd();
+	if (DraftSpec.PremiseText.IsEmpty())
+	{
+		DraftSpec.PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase.");
+	}
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+
+	if (!SelectedVaultChampionId.IsEmpty())
+	{
+		SetHudMode(EIWHudMode::Playing);
+		if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+		{
+			Bridge->StartCustomCampaign(DraftSpec);
+		}
+		return FReply::Handled();
+	}
+
+	PreviousModeBeforeCreator = EIWHudMode::ForgeAdventure;
+	SetHudMode(EIWHudMode::CharacterCreator);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeSelectLevel(int32 Level)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	DraftSpec.StartingLevel = Level;
+	RebuildForgeContents();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeSelectSavedPremise(FIWSavedPremise Premise)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	ActiveSavedPremiseId = Premise.Id;
+	DraftSpec.PremiseTitle = Premise.Title;
+	DraftSpec.PremiseText = Premise.Text;
+	DraftSpec.PremiseTheme = Premise.Theme;
+	if (Premise.StartingLevel >= 1) DraftSpec.StartingLevel = Premise.StartingLevel;
+	if (ForgeTitleInput.IsValid()) ForgeTitleInput->SetText(FText::FromString(DraftSpec.PremiseTitle));
+	if (ForgePremiseInput.IsValid()) ForgePremiseInput->SetText(FText::FromString(DraftSpec.PremiseText));
+	RebuildForgeContents();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeDeleteSavedPremise(FString PremiseId)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+		Bridge->DeleteCustomPremise(PremiseId);
+		if (ActiveSavedPremiseId == PremiseId) ActiveSavedPremiseId.Empty();
+		RebuildForgeContents();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeNewBlankPrompt()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	ActiveSavedPremiseId.Empty();
+	DraftSpec.PremiseTitle.Empty();
+	DraftSpec.PremiseText.Empty();
+	DraftSpec.StartingLevel = 1;
+	if (ForgeTitleInput.IsValid()) ForgeTitleInput->SetText(FText::GetEmpty());
+	if (ForgePremiseInput.IsValid()) ForgePremiseInput->SetText(FText::GetEmpty());
+	RebuildForgeContents();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnForgeSelectChampion(FString HeroId)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+		SelectedVaultChampionId = HeroId;
+		if (!HeroId.IsEmpty())
+		{
+			const TArray<FIWHeroCreationSpec> Vault = Bridge->LoadVaultHeroes();
+			for (const FIWHeroCreationSpec& H : Vault)
+			{
+				if (H.HeroId == HeroId)
+				{
+					const FString KeepTitle = DraftSpec.PremiseTitle;
+					const FString KeepText = DraftSpec.PremiseText;
+					const FString KeepTheme = DraftSpec.PremiseTheme;
+					const int32 KeepLevel = DraftSpec.StartingLevel;
+					DraftSpec = H;
+					DraftSpec.PremiseTitle = KeepTitle;
+					DraftSpec.PremiseText = KeepText;
+					DraftSpec.PremiseTheme = KeepTheme;
+					DraftSpec.StartingLevel = KeepLevel;
+					break;
+				}
+			}
+		}
+		RebuildForgeContents();
+	}
+	return FReply::Handled();
+}
+
+void SIWGameHudWidget::OnForgePremiseChanged(const FText& NewText)
+{
+	DraftSpec.PremiseText = NewText.ToString();
+	if (ForgeDmSensesText.IsValid())
+	{
+		const FString Sensed = UIWGameBridgeSubsystem::DetectThemeFromPremiseText(DraftSpec.PremiseText, DraftSpec.PremiseTitle);
+		ForgeDmSensesText->SetText(FText::FromString(FString::Printf(TEXT("DM Senses Starting Biome: %s"), *FormatDisplayLabel(Sensed))));
+	}
+}
+
+void SIWGameHudWidget::OnForgeTitleChanged(const FText& NewText)
+{
+	DraftSpec.PremiseTitle = NewText.ToString();
+}
+
+FReply SIWGameHudWidget::OnOpenHeroVaultClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	PreviousModeBeforeCreator = CurrentMode;
+	SetHudMode(EIWHudMode::HeroVault);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnOpenSavedGamesClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	PreviousModeBeforeCreator = CurrentMode;
+	SetHudMode(EIWHudMode::SavedGames);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnOpenRulesCodexClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	PreviousModeBeforeCreator = CurrentMode;
+	SetHudMode(EIWHudMode::RulesCodex);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCloseSubModalClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	if (PreviousModeBeforeCreator == EIWHudMode::HeroVault || PreviousModeBeforeCreator == EIWHudMode::SavedGames || PreviousModeBeforeCreator == EIWHudMode::RulesCodex)
+	{
+		PreviousModeBeforeCreator = EIWHudMode::Landing;
+	}
+	SetHudMode(PreviousModeBeforeCreator);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnLoadHeroFromVault(FIWHeroCreationSpec Hero, bool bGoToForge)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+	const FString KeepTitle = DraftSpec.PremiseTitle;
+	const FString KeepText = DraftSpec.PremiseText;
+	const FString KeepTheme = DraftSpec.PremiseTheme;
+	const int32 KeepLevel = DraftSpec.StartingLevel;
+	DraftSpec = Hero;
+	DraftSpec.PremiseTitle = KeepTitle;
+	DraftSpec.PremiseText = KeepText;
+	DraftSpec.PremiseTheme = KeepTheme;
+	DraftSpec.StartingLevel = KeepLevel;
+	SelectedVaultChampionId = bGoToForge ? Hero.HeroId : FString();
+	CreatorPointsRemaining = 0;
+	SetHudMode(bGoToForge ? EIWHudMode::ForgeAdventure : EIWHudMode::CharacterCreator);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnDeleteHeroFromVault(FString HeroId)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+		Bridge->DeleteVaultHero(HeroId);
+		if (SelectedVaultChampionId == HeroId) SelectedVaultChampionId.Empty();
+		RebuildHeroVaultContents();
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnBackToForgeClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	SetHudMode(EIWHudMode::ForgeAdventure);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnSelectCreatorTab(EIWCreatorTab Tab)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	ActiveCreatorTab = Tab;
+	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnRollRandomHeroClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_DiceRoll"), 0.65f);
+	static const TCHAR* Classes[] = { TEXT("vanguard"), TEXT("shadowblade"), TEXT("arcanist"), TEXT("warden"), TEXT("ranger"), TEXT("bard"), TEXT("warlock"), TEXT("monk") };
+	static const TCHAR* Races[] = { TEXT("human"), TEXT("elf"), TEXT("dwarf"), TEXT("halfling"), TEXT("tiefling"), TEXT("dragonborn"), TEXT("orc"), TEXT("gnome") };
+	static const TCHAR* Origins[] = { TEXT("exiled_noble"), TEXT("ashwaste_survivor"), TEXT("wandering_scholar"), TEXT("street_shadow"), TEXT("temple_foundling"), TEXT("pit_fighter") };
+	DraftSpec.Archetype = Classes[FMath::RandRange(0, UE_ARRAY_COUNT(Classes) - 1)];
+	DraftSpec.Race = Races[FMath::RandRange(0, UE_ARRAY_COUNT(Races) - 1)];
+	DraftSpec.Origin = Origins[FMath::RandRange(0, UE_ARRAY_COUNT(Origins) - 1)];
+	ResetAttributesForClass(DraftSpec.Archetype);
+	OnRollRandomNameClicked();
+	DraftSpec.Traits.Empty();
+	DraftSpec.Traits.Add(TEXT("tenacious_spirit"));
+	for (const FIWTraitDef& Tr : GTraitsCatalog)
+	{
+		if (DraftSpec.Archetype.Equals(Tr.AllowedClass, ESearchCase::IgnoreCase))
+		{
+			DraftSpec.Traits.Add(FString(Tr.Id));
+			break;
+		}
+	}
+	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnRollRandomNameClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_DiceRoll"), 0.50f);
+	static const TCHAR* Firsts[] = { TEXT("Kaelen"), TEXT("Theren"), TEXT("Seraphina"), TEXT("Bramwell"), TEXT("Isolde"), TEXT("Darian"), TEXT("Vesper"), TEXT("Tamsin"), TEXT("Garrick"), TEXT("Mirella") };
+	static const TCHAR* Lasts[] = { TEXT("Thorn"), TEXT("Ashford"), TEXT("Stormveil"), TEXT("Duskward"), TEXT("Ironcrest"), TEXT("Grimshaw"), TEXT("Moonhollow"), TEXT("Blackbriar") };
+	DraftSpec.HeroName = FString::Printf(TEXT("%s %s"), Firsts[FMath::RandRange(0, UE_ARRAY_COUNT(Firsts) - 1)], Lasts[FMath::RandRange(0, UE_ARRAY_COUNT(Lasts) - 1)]);
+	if (HeroNameInput.IsValid()) HeroNameInput->SetText(FText::FromString(DraftSpec.HeroName));
+	RefreshCreatorVisuals();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnSelectPronouns(FString NewPronouns)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	DraftSpec.Pronouns = NewPronouns;
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnToggleTrait(FString TraitId)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	const int32 MaxTraits = DraftSpec.Race.Equals(TEXT("human"), ESearchCase::IgnoreCase) ? 3 : 2;
+	if (DraftSpec.Traits.Contains(TraitId))
+	{
+		DraftSpec.Traits.Remove(TraitId);
+	}
+	else
+	{
+		if (DraftSpec.Traits.Num() >= MaxTraits && DraftSpec.Traits.Num() > 0)
+		{
+			DraftSpec.Traits.RemoveAt(0);
+		}
+		DraftSpec.Traits.Add(TraitId);
+	}
+	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnAdjustAttribute(int32 AttrIndex, int32 Delta)
+{
+	if (Delta > 0 && CreatorPointsRemaining <= 0) return FReply::Handled();
+	int32* Targets[6] = { &DraftSpec.Might, &DraftSpec.Agility, &DraftSpec.Resilience, &DraftSpec.Intellect, &DraftSpec.Awareness, &DraftSpec.Presence };
+	if (AttrIndex < 0 || AttrIndex >= 6) return FReply::Handled();
+	int32& Val = *Targets[AttrIndex];
+	if (Val + Delta < 8 || Val + Delta > 18) return FReply::Handled();
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	Val += Delta;
+	CreatorPointsRemaining -= Delta;
+	RefreshCreatorVisuals();
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnSelectAppearanceOption(FString Category, FString Value)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	if (Category == TEXT("armorTheme")) DraftSpec.ArmorTheme = Value;
+	else if (Category == TEXT("bodyType")) DraftSpec.BodyType = Value;
+	else if (Category == TEXT("weaponStyle")) DraftSpec.WeaponStyle = Value;
+	else if (Category == TEXT("headgear")) DraftSpec.Headgear = Value;
+	RebuildCreatorTabContent();
+	return FReply::Handled();
+}
+
+void SIWGameHudWidget::OnBioChanged(const FText& NewText)
+{
+	DraftSpec.Bio = NewText.ToString();
 }
 
 FReply SIWGameHudWidget::OnLoadSunkenCryptClicked()
