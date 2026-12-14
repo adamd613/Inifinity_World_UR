@@ -54,7 +54,7 @@ def _import_fbx(fbx_path: str, dest_path: str, as_skeletal: bool = False, force_
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
 
-def _import_sound_wave(wav_path: str, dest_path: str) -> None:
+def _import_sound_wave(wav_path: str, dest_path: str, b_looping: bool = True) -> None:
     dest_name = os.path.splitext(os.path.basename(wav_path))[0]
     asset_path = f"{dest_path}/{dest_name}"
     task = unreal.AssetImportTask()
@@ -68,11 +68,15 @@ def _import_sound_wave(wav_path: str, dest_path: str) -> None:
     wave = unreal.load_asset(asset_path)
     if wave:
         try:
-            wave.set_editor_property("looping", True)
+            wave.set_editor_property("looping", b_looping)
             unreal.EditorAssetLibrary.save_asset(asset_path, only_if_is_dirty=False)
-            unreal.log(f"[InfinityWorld] Imported looping soundtrack {dest_name}")
+            unreal.log(f"[InfinityWorld] Imported sound wave {dest_name} (looping={b_looping})")
         except Exception as exc:
-            unreal.log_warning(f"[InfinityWorld] Soundtrack looping property note ({dest_name}): {exc}")
+            unreal.log_warning(f"[InfinityWorld] Sound wave looping property note ({dest_name}): {exc}")
+
+
+def _import_sfx_wave(wav_path: str, dest_path: str) -> None:
+    _import_sound_wave(wav_path, dest_path, b_looping=False)
 
 
 def _import_texture(png_path: str, dest_path: str) -> None:
@@ -278,6 +282,18 @@ def import_all_assets() -> None:
                     _import_sound_wave,
                     os.path.join(soundtrack_dir, fn),
                     "/Game/InfinityWorld/Audio/Music",
+                )
+
+    # 6. Dark Fantasy Tactical & UI SFX (.wav -> non-looping USoundWave)
+    sfx_dir = os.path.join(repo_root, "public", "audio", "sfx")
+    if os.path.isdir(sfx_dir):
+        for fn in sorted(os.listdir(sfx_dir)):
+            if fn.lower().endswith(".wav"):
+                _try_import(
+                    f"sfx/{fn}",
+                    _import_sfx_wave,
+                    os.path.join(sfx_dir, fn),
+                    "/Game/InfinityWorld/Audio/SFX",
                 )
 
 

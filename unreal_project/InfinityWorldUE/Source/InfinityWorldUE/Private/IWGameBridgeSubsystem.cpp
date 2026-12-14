@@ -142,6 +142,7 @@ void UIWGameBridgeSubsystem::Deinitialize()
 		ActiveMusicAudio = nullptr;
 	}
 	PortraitTextureCache.Empty();
+	SfxCache.Empty();
 	Super::Deinitialize();
 }
 
@@ -621,6 +622,14 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 					}
 					LastDiceRoll = Roll;
 					OnDiceRollReceived.Broadcast(LastDiceRoll);
+					if (Roll.bHasDC)
+					{
+						PlaySfx(Roll.bSuccess ? TEXT("SFX_DiceSuccess") : TEXT("SFX_DiceFail"), 0.68f);
+					}
+					else
+					{
+						PlaySfx(TEXT("SFX_DiceRoll"), 0.72f);
+					}
 				}
 				break;
 			}
@@ -781,6 +790,7 @@ bool UIWGameBridgeSubsystem::MoveSelectedHeroToCell(int32 CellX, int32 CellZ)
 			Ent.Z = CellZ;
 			PatchEntityCoordinatesInRawJson(Ent.Id, CellX, CellZ);
 			OnEntityMoved.Broadcast(Ent.Id, CellX, CellZ);
+			PlaySfx(TEXT("SFX_Footstep"), 0.55f);
 			OnStatusMessage.Broadcast(FString::Printf(TEXT("%s moved to tile (%d, %d)."), *Ent.Name, CellX, CellZ));
 			return true;
 		}
@@ -792,6 +802,7 @@ void UIWGameBridgeSubsystem::AttackEntity(const FIWEntity& Target)
 {
 	EnsureSelectedHeroValid();
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("attack"), Target.X, Target.Z);
+	PlaySfx(TEXT("SFX_SwordSwing"), 0.72f);
 	UpdateMusicForCurrentScene(true);
 	const FString HeroName = GetSelectedHeroName();
 	SendPlayerAction(FString::Printf(TEXT("%s attacks %s at (%d, %d) with full tactical force!"), *HeroName, *Target.Name, Target.X, Target.Z));
@@ -809,9 +820,93 @@ void UIWGameBridgeSubsystem::InteractWithObject(const FIWInteractable& Target)
 {
 	EnsureSelectedHeroValid();
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Target.X, Target.Z);
+	PlaySfx(TEXT("SFX_UiClick"), 0.55f);
 	const FString HeroName = GetSelectedHeroName();
 	const FString Label = Target.Name.IsEmpty() ? Target.Type : Target.Name;
 	SendPlayerAction(FString::Printf(TEXT("%s inspects and interacts with the %s at (%d, %d)."), *HeroName, *Label, Target.X, Target.Z));
+}
+
+void UIWGameBridgeSubsystem::TravelThroughExit(const FIWExit& Exit)
+{
+	EnsureSelectedHeroValid();
+	const FString HeroName = GetSelectedHeroName();
+	const FString Label = Exit.Label.IsEmpty() ? TEXT("Passage") : Exit.Label;
+	const FString Dest = Exit.LeadsTo.IsEmpty() ? TEXT("the next chamber") : Exit.LeadsTo;
+	if (Exit.bLocked)
+	{
+		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Exit.X, Exit.Z);
+		PlaySfx(TEXT("SFX_DiceFail"), 0.45f);
+		SendPlayerAction(FString::Printf(TEXT("%s inspects the locked exit '%s' leading toward %s and looks for a key or mechanism to unseal it."), *HeroName, *Label, *Dest));
+	}
+	else
+	{
+		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Exit.X, Exit.Z);
+		PlaySfx(TEXT("SFX_SpellCast"), 0.62f);
+		SendPlayerAction(FString::Printf(TEXT("%s leads the party through the exit '%s' toward %s, transitioning to the new location."), *HeroName, *Label, *Dest));
+	}
+}
+
+void UIWGameBridgeSubsystem::UseClassAbility(const FString& AbilityName)
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	const FString Lower = AbilityName.ToLower();
+	const bool bIsHeal = Lower.Contains(TEXT("heal")) || Lower.Contains(TEXT("mend")) || Lower.Contains(TEXT("cure")) ||
+		Lower.Contains(TEXT("bless")) || Lower.Contains(TEXT("second_wind")) || Lower.Contains(TEXT("lay_on")) ||
+		Lower.Contains(TEXT("song")) || Lower.Contains(TEXT("ward"));
+	const bool bIsSpell = Lower.Contains(TEXT("bolt")) || Lower.Contains(TEXT("fire")) || Lower.Contains(TEXT("eldritch")) ||
+		Lower.Contains(TEXT("nova")) || Lower.Contains(TEXT("arc")) || Lower.Contains(TEXT("smite")) ||
+		Lower.Contains(TEXT("magic")) || Lower.Contains(TEXT("shadow")) || Lower.Contains(TEXT("hex")) ||
+		Lower.Contains(TEXT("frost")) || Lower.Contains(TEXT("spell")) || Lower.Contains(TEXT("aura"));
+
+	const FIWEntity* BestEnemy = nullptr;
+	int32 BestDist = MAX_int32;
+	if (!bIsHeal)
+	{
+		for (const FIWEntity& Ent : CurrentEntities)
+		{
+			if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
+			{
+				const int32 Dist = Hero ? FMath::Max(FMath::Abs(Ent.X - Hero->X), FMath::Abs(Ent.Z - Hero->Z)) : 0;
+				if (Dist < BestDist)
+				{
+					BestDist = Dist;
+					BestEnemy = &Ent;
+				}
+			}
+		}
+	}
+
+	const int32 TargetX = BestEnemy ? BestEnemy->X : (Hero ? Hero->X : 0);
+	const int32 TargetZ = BestEnemy ? BestEnemy->Z : (Hero ? Hero->Z : 0);
+	const FString ActionType = (bIsHeal || bIsSpell) ? TEXT("cast") : TEXT("attack");
+
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, ActionType, TargetX, TargetZ);
+	if (bIsHeal)
+	{
+		PlaySfx(TEXT("SFX_HealChime"), 0.76f);
+	}
+	else if (bIsSpell)
+	{
+		PlaySfx(TEXT("SFX_SpellCast"), 0.78f);
+	}
+	else
+	{
+		PlaySfx(TEXT("SFX_SwordSwing"), 0.78f);
+	}
+
+	FString PrettyAbility = AbilityName;
+	PrettyAbility.ReplaceInline(TEXT("_"), TEXT(" "));
+	const FString HeroName = GetSelectedHeroName();
+	if (BestEnemy)
+	{
+		UpdateMusicForCurrentScene(true);
+		SendPlayerAction(FString::Printf(TEXT("%s unleashes [%s] targeting %s!"), *HeroName, *PrettyAbility, *BestEnemy->Name));
+	}
+	else
+	{
+		SendPlayerAction(FString::Printf(TEXT("%s activates their class ability [%s]!"), *HeroName, *PrettyAbility));
+	}
 }
 
 void UIWGameBridgeSubsystem::AttackNearestEnemy()
@@ -848,6 +943,7 @@ void UIWGameBridgeSubsystem::CastSignatureSpell()
 	EnsureSelectedHeroValid();
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	PlaySfx(TEXT("SFX_SpellCast"), 0.76f);
 	SendPlayerAction(FString::Printf(TEXT("%s channels their signature spell or class technique toward the danger ahead!"), *GetSelectedHeroName()));
 }
 
@@ -902,6 +998,7 @@ void UIWGameBridgeSubsystem::ShortRestParty()
 	EnsureSelectedHeroValid();
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	PlaySfx(TEXT("SFX_RestCampfire"), 0.72f);
 	SendPlayerAction(TEXT("The party pauses to take a short rest, binding wounds and recovering strength."));
 }
 
@@ -1326,6 +1423,31 @@ void UIWGameBridgeSubsystem::SetMusicEnabled(bool bEnabled)
 	{
 		UpdateMusicForCurrentScene(false);
 	}
+}
+
+void UIWGameBridgeSubsystem::PlaySfx(const FString& SfxKey, float VolumeMultiplier)
+{
+	if (SfxKey.IsEmpty()) return;
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	USoundWave* Wave = nullptr;
+	if (TObjectPtr<USoundWave>* Cached = SfxCache.Find(SfxKey))
+	{
+		Wave = Cached->Get();
+	}
+	if (!Wave)
+	{
+		const FString AssetPath = FString::Printf(TEXT("/Game/InfinityWorld/Audio/SFX/%s.%s"), *SfxKey, *SfxKey);
+		Wave = Cast<USoundWave>(StaticLoadObject(USoundWave::StaticClass(), nullptr, *AssetPath));
+		if (!Wave)
+		{
+			return;
+		}
+		SfxCache.Add(SfxKey, Wave);
+	}
+	Wave->bLooping = false;
+	UGameplayStatics::PlaySound2D(World, Wave, FMath::Clamp(VolumeMultiplier, 0.05f, 1.5f));
 }
 
 void UIWGameBridgeSubsystem::ParseSceneObject(const TSharedPtr<FJsonObject>& SceneObj, FIWSceneBlueprint& OutScene) const

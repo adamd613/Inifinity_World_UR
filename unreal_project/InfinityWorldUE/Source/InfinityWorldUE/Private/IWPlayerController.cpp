@@ -144,6 +144,7 @@ void AIWPlayerController::PlayerTick(float DeltaTime)
 			{
 				FIWEntity HoveredEnt;
 				FIWInteractable HoveredObj;
+				FIWExit HoveredExit;
 				if (Builder->FindEntityAtCell(CellX, CellZ, HoveredEnt))
 				{
 					if (HoveredEnt.Faction == TEXT("enemy"))
@@ -158,6 +159,14 @@ void AIWPlayerController::PlayerTick(float DeltaTime)
 					{
 						HudWidget->SetStatusBanner(FString::Printf(TEXT("Click to SELECT %s (%s)"), *HoveredEnt.Name, *HoveredEnt.Archetype));
 					}
+				}
+				else if (Builder->FindExitAtCell(CellX, CellZ, HoveredExit))
+				{
+					const FString ExitLabel = HoveredExit.Label.IsEmpty() ? TEXT("Passage") : HoveredExit.Label;
+					const FString DestLabel = HoveredExit.LeadsTo.IsEmpty() ? TEXT("Next Area") : HoveredExit.LeadsTo;
+					HudWidget->SetStatusBanner(HoveredExit.bLocked
+						? FString::Printf(TEXT("[LOCKED] Click to inspect exit '%s' -> %s at (%d, %d)"), *ExitLabel, *DestLabel, CellX, CellZ)
+						: FString::Printf(TEXT("Click to TRAVEL via '%s' -> %s at (%d, %d)"), *ExitLabel, *DestLabel, CellX, CellZ));
 				}
 				else if (Builder->FindInteractableAtCell(CellX, CellZ, HoveredObj))
 				{
@@ -223,6 +232,19 @@ void AIWPlayerController::HandleSelectOrMove()
 			}
 			Bridge->TalkToEntity(HitEnt);
 		}
+		return;
+	}
+
+	FIWExit HitExit;
+	if (Builder->FindExitAtCell(CellX, CellZ, HitExit))
+	{
+		const FString Label = HitExit.Label.IsEmpty() ? TEXT("Passage") : HitExit.Label;
+		const FString Dest = HitExit.LeadsTo.IsEmpty() ? TEXT("the next chamber") : HitExit.LeadsTo;
+		if (HudWidget.IsValid())
+		{
+			HudWidget->AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("Travelling via %s -> %s..."), *Label, *Dest), FLinearColor(0.45f, 0.92f, 0.85f, 1.0f));
+		}
+		Bridge->TravelThroughExit(HitExit);
 		return;
 	}
 

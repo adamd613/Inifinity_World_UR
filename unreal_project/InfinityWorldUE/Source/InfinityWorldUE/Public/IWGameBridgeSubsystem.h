@@ -7,6 +7,7 @@
 #include "IWGameBridgeSubsystem.generated.h"
 
 class UAudioComponent;
+class USoundWave;
 class UTexture2D;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnSceneBlueprintLoaded, const FIWSceneBlueprint&, Blueprint);
@@ -175,6 +176,12 @@ public:
 	void InteractWithObject(const FIWInteractable& Target);
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void TravelThroughExit(const FIWExit& Exit);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void UseClassAbility(const FString& AbilityName);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void AttackNearestEnemy();
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
@@ -222,6 +229,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Audio")
 	void SetMusicEnabled(bool bEnabled);
 
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Audio")
+	void PlaySfx(const FString& SfxKey, float VolumeMultiplier = 0.85f);
+
 	const FIWEntity* FindEntityById(const FString& EntityId) const;
 	FString GetSelectedHeroName() const;
 	UTexture2D* GetOrLoadPortraitForEntity(const FIWEntity& Ent);
@@ -240,6 +250,9 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UTexture2D>> PortraitTextureCache;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<USoundWave>> SfxCache;
 
 	UFUNCTION()
 	void HandleNarratorAudioFinished();

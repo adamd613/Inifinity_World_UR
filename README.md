@@ -1,84 +1,71 @@
-# Infinity World ⚔️
-*A 3D Tactical Tabletop RPG Inspired by Baldur's Gate 3 with an AI Game Master and Procedural Blender Environments*
+# Infinity World — Unreal Engine 5 Edition
 
-Reinvented from *DM_in_a_Box*, **Infinity World** elevates the experience from static 2D images into an interactable 3D tabletop realm rendered with Three.js, procedurally compiled with headless Blender 5.2, and arbitrated by an AI Game Master (Google Gemini / OpenAI).
-
----
-
-## 🌟 Key Features
-
-1. **AI Game Master (Google Gemini & OpenAI Dual-Engine)**:
-   - **Google Gemini**: Leverages a 1M+ token context window to remember your party's entire history, past NPC dialogues, and dungeon rooms across multi-session campaigns.
-   - **OpenAI Fallback**: Seamless fallback support for GPT-4o.
-   - **Offline GM Mode**: Fully playable even without API keys!
-   - **Freeform Action Adjudication**: Type creative tabletop moves (*"I kick the flaming brazier into the goblin"*, *"I flip the table for cover"*). The AI DM evaluates the 3D geometry and calls checks dynamically.
-
-2. **Procedural 3D World Generation with Blender 5.2**:
-   - The AI DM emits a structured `SceneBlueprint` JSON manifest.
-   - A headless Blender 5.2 worker (`blender_pipeline/scene_compiler.py`) automatically compiles the room geometry, diorama borders, walls, pillars, and props into an optimized `.glb` file.
-   - Dual-path rendering: Instant 0-second Three.js loading with an on-demand "Bake 3D" pass.
-
-3. **Baldur's Gate 3-Style Tactical Initiative & Combat**:
-   - Exploration mode switches into turn-based tactical combat when hostile actions occur.
-   - BG3 portrait initiative bar across the top with active turn halos.
-   - Movement range ring projected onto the 3D ground (30 ft / 6 cells).
-   - Action economy: Standard Action, Bonus Action, Movement Budget, and Reaction.
-   - Automated enemy AI turns with pathfinding and attacks.
-
-4. **Rich Hero Creation Studio & Menus**:
-   - Class Archetypes: **Vanguard**, **Shadowblade**, **Arcanist**, **Warden**.
-   - Origins: *Exiled Noble, Ash-Waste Survivor, Wandering Scholar, Street Shadow, Temple Foundling, Pit Fighter*.
-   - Point-buy attribute allocator (Might, Agility, Resilience, Intellect, Awareness, Presence).
-   - 3D miniature appearance customizer (cloth tint, armor accent, skin, headgear).
-   - Backstory prompt input directly fed to the AI Dungeon Master.
-
-5. **100% Legal & Safe "Infinity Ruleset"**:
-   - Open d20 framework free of Wizards of the Coast (WotC / Hasbro) copyright or trademarks.
+*A Baldur's Gate-inspired dark fantasy 3D tactical RPG powered by Unreal Engine 5, limitless Google Gemini AI storytelling, 100% free local Kokoro-82M neural voice narration, adaptive procedural soundtrack + SFX, and skeletal 3D heroes and monsters.*
 
 ---
 
-## 🚀 Quick Start
+## Key Features
 
-### 1. Install Dependencies
+1. **Unreal Engine 5.9 Client (`unreal_project/InfinityWorldUE`)**:
+   - **Dynamic Biome Atmosphere**: Adapts directional sun/moon lighting, exponential height fog density/scattering, skylight tint, and glowing water/lava/arcane floor surfaces to every AI-generated scene.
+   - **Skeletal Heroes & Dark Fantasy Bestiary**: Skeletal meshes with dedicated Animation Blueprint (`ABP_IWCharacter`), procedural upper-body/action reaction montages, socketed weapons/shields, and Batch 1–2 dark fantasy monsters (Ancient Dragon, Beholder, Mind Flayer, Sepulcher Lich, Owlbear, Cavern Troll, Goblin Raider, Vampire Spawn, Abyssal Demon, Mire Hag, Skeleton Warrior).
+   - **Interactive Tactical Grid & Room Exits**: Left-click tiles to walk, heroes to select, enemies to attack, chests/altars to interact, and glowing `[EXIT]` arch portals to traverse into connected rooms.
+   - **Dark Fantasy Slate HUD (`SIWGameHudWidget`)**:
+     - Centered dark-fantasy landing screen with Continue Save, Hero & Realm Studio, Quick Start Sunken Crypt, Music/Voice toggles, and 60-second Free Gemini API Key setup modal.
+     - Top tactical initiative bar, floating damage/heal combat numbers, fiery/arcane spell impact bursts, d20 dice-roll result banner, Character Sheet / Inventory / Quests / Saves drawers, and live per-hero class ability pills on the tactical hotbar.
+
+2. **100% Free ($0) AI DM & Local Neural Narration (`server/`)**:
+   - **AI Dungeon Master**: Bring your own free Google Gemini API key (`https://aistudio.google.com/apikey`) directly inside the in-game Settings modal or in `.env`.
+   - **Free Neural Voice (`kokoro-82m-onnx`)**: Runs locally with zero paid API keys for natural fantasy narration, paired with adaptive music ducking and 11 procedural 48 kHz WAV tactical/UI SFX.
+   - **Offline Crypt Fallback**: Playable even when offline or without an API key via offline campaign presets.
+
+---
+
+## Quick Start (1-Click Launch)
+
+### Prerequisites
+- **Node.js LTS** (https://nodejs.org)
+- **Unreal Engine 5.5–5.9** (free via Epic Games Launcher)
+- *(Mac)* Xcode installed if building C++ locally; *(Windows)* Visual Studio C++ game dev workload
+
+### Launch
+- **Mac**: Double-click [`Launch_UE5_Mac.command`](./Launch_UE5_Mac.command)
+- **Windows**: Double-click [`Launch_UE5_Windows.bat`](./Launch_UE5_Windows.bat)
+
+Both launchers automatically verify/install Node dependencies, start the `:8787` AI DM & Kokoro TTS server if needed, and open `InfinityWorldUE.uproject`. Click **Play** in Unreal Editor to start.
+
+### Web Reference / Legacy Three.js Mode
+The original web client + server can still be launched with:
 ```bash
-cd Infinity_World
 npm install
-```
-
-### 2. Configure Environment (`.env`)
-A `.env` file is pre-configured in `Infinity_World/.env`:
-```env
-# Paste your Gemini key from https://aistudio.google.com/apikey
-GEMINI_API_KEY=your_key_here
-GEMINI_MODEL=gemini-flash-latest
-
-# Secondary OpenAI fallback
-OPENAI_API_KEY=your_openai_key
-OPENAI_MODEL=gpt-4o
-
-# Headless Blender 5.2 path
-BLENDER_PATH=C:\Program Files\Blender Foundation\Blender 5.2\blender.exe
-```
-
-### 3. Launch the Game
-- **On Mac**: Double-click **`Launch Infinity World.app`** or **`play.command`**!
-- **On Windows**: Double-click **`play.bat`**
-- **Or via Terminal**:
-```bash
 npm run dev
 ```
-- Client runs at: **http://localhost:5180**
-- API & Bake Server runs at: **http://localhost:8787**
+- Game Server: `http://localhost:8787`
+- Web Client: `http://localhost:5180`
 
 ---
 
-## 🎮 Controls
+## Controls
 
-- **Right Click + Drag** (or **Shift + Drag**): Orbit & tilt the tactical camera.
-- **Mouse Wheel**: Zoom in / out.
-- **Left Click on Ground**: Preview movement path & move party leader.
-- **Left Click on Chests / Altars**: Inspect and interact.
-- **Action Bar**: Click Melee, Ranged, Dash, Potion, or type freeform actions into the AI prompt bar!
-- **End Turn Button**: Pass turn to next combatant in the top initiative bar.
-- **Bake 3D Button**: Compile the current room into a Blender `.glb` file with one click.
+- **Left Click**: Select party hero, move to tile, attack enemy, speak with NPC, interact with chest/altar, or travel through an `[EXIT]` portal.
+- **WASD / Arrow Keys**: Pan tactical camera.
+- **Q / E** or **Right-Click + Drag**: Orbit tactical camera.
+- **Mouse Wheel**: Zoom camera in / out.
+- **C / B / J / Esc**: Toggle Character Sheet, Inventory Bag, Quest Journal, or Saves & Settings drawer.
 
+---
+
+## Rebuilding / Re-importing Assets (Developers)
+
+- Compile UE5 C++ Editor target (Mac example):
+  ```bash
+  "/Users/Shared/Epic Games/UE_5.9/Engine/Build/BatchFiles/Mac/Build.sh" InfinityWorldUEEditor Mac Development \
+    -Project="$PWD/unreal_project/InfinityWorldUE/InfinityWorldUE.uproject" -WaitMutex -FromMsBuild
+  ```
+- Headless import/sync of meshes, textures, soundtrack, and SFX:
+  ```bash
+  "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor-Cmd" \
+    "$PWD/unreal_project/InfinityWorldUE/InfinityWorldUE.uproject" \
+    -ExecutePythonScript="$PWD/unreal_project/InfinityWorldUE/Content/Python/iw_editor_setup.py" \
+    -unattended -nop4 -nosplash -nullrhi
+  ```

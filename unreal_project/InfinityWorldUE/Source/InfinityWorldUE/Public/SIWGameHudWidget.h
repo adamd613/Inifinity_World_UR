@@ -149,6 +149,7 @@ private:
 	TSharedPtr<SVerticalBox> PartyListBox;
 	TSharedPtr<SScrollBox> LogScrollBox;
 	TSharedPtr<SHorizontalBox> ChoicesRowBox;
+	TSharedPtr<SHorizontalBox> ClassAbilitiesRowBox;
 	TSharedPtr<SEditableTextBox> ActionInputBox;
 
 	// 2-Column Character & Realm Creator widgets
@@ -216,4 +217,5 @@ private:
 	FReply OnHotbarInteractClicked();
 	FReply OnHotbarParleyClicked();
 	FReply OnHotbarRestClicked();
+	FReply OnClassAbilityClicked(FString AbilityName);
 };

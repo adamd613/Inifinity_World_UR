@@ -13,6 +13,12 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/PlayerCameraManager.h"
@@ -801,7 +807,9 @@ void AIWSceneBuilderActor::BuildFromBlueprint(const FIWSceneBlueprint& Blueprint
 	SpawnObstacles(Blueprint);
 	SpawnInteractables(Blueprint);
 	SpawnSurfaces(Blueprint);
+	SpawnExits(Blueprint);
 	SpawnLights(Blueprint);
+	ApplySceneAtmosphere(Blueprint);
 	SpawnEntities(Blueprint, Entities);
 	UpdateSelectionRing(ActiveSelectedHeroId);
 
@@ -1183,6 +1191,254 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 				FlickerLights.Add(FL);
 			}
 		}
+	}
+}
+
+void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
+{
+	if (Blueprint.Exits.Num() == 0) return;
+
+	UStaticMesh* ArchMesh = Cast<UStaticMesh>(StaticLoadObject(
+		UStaticMesh::StaticClass(),
+		nullptr,
+		TEXT("/Game/InfinityWorld/LegacyBlenderKit/props/prop_archway.prop_archway")));
+	UMaterialInterface* BaseVfxMat = DynamicVfxMaterial ? DynamicVfxMaterial : DefaultHoverGlowMaterial;
+
+	for (const FIWExit& Exit : Blueprint.Exits)
+	{
+		const int32 Elev = GetElevationAt(Blueprint, Exit.X, Exit.Z);
+		const FVector BasePos = CellToWorld(static_cast<float>(Exit.X), static_cast<float>(Exit.Z), static_cast<float>(Elev));
+		const FLinearColor PortalColor = Exit.bLocked
+			? FLinearColor(0.95f, 0.40f, 0.16f, 1.0f)
+			: FLinearColor(0.22f, 0.92f, 0.78f, 1.0f);
+
+		if (ArchMesh)
+		{
+			UStaticMeshComponent* ArchComp = NewObject<UStaticMeshComponent>(this);
+			ArchComp->SetStaticMesh(ArchMesh);
+			ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ArchComp->SetupAttachment(SceneRoot);
+			ArchComp->RegisterComponent();
+			ArchComp->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 4.0f));
+			ArchComp->SetRelativeScale3D(FVector(0.95f));
+			ApplyPropFallbackMaterials(ArchComp, TEXT("archway"));
+			SpawnedComponents.Add(ArchComp);
+		}
+
+		// Threshold rune pad
+		if (UStaticMesh* PadMesh = FallbackCylinderMesh ? FallbackCylinderMesh : FallbackCubeMesh)
+		{
+			UStaticMeshComponent* PadComp = NewObject<UStaticMeshComponent>(this);
+			PadComp->SetStaticMesh(PadMesh);
+			PadComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PadComp->SetCastShadow(false);
+			PadComp->SetupAttachment(SceneRoot);
+			PadComp->RegisterComponent();
+			PadComp->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 5.0f));
+			PadComp->SetRelativeScale3D(FVector(1.32f, 1.32f, 0.04f));
+			if (BaseVfxMat)
+			{
+				if (UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseVfxMat, PadComp))
+				{
+					DynMat->SetVectorParameterValue(TEXT("TintColor"), PortalColor);
+					DynMat->SetScalarParameterValue(TEXT("EmissiveStrength"), Exit.bLocked ? 2.2f : 3.8f);
+					PadComp->SetMaterial(0, DynMat);
+				}
+				else
+				{
+					PadComp->SetMaterial(0, BaseVfxMat);
+				}
+			}
+			SpawnedComponents.Add(PadComp);
+		}
+
+		// Shimmering portal veil
+		if (FallbackCubeMesh)
+		{
+			UStaticMeshComponent* VeilComp = NewObject<UStaticMeshComponent>(this);
+			VeilComp->SetStaticMesh(FallbackCubeMesh);
+			VeilComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			VeilComp->SetCastShadow(false);
+			VeilComp->SetupAttachment(SceneRoot);
+			VeilComp->RegisterComponent();
+			VeilComp->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 108.0f));
+			VeilComp->SetRelativeScale3D(FVector(1.05f, 0.06f, 2.0f));
+			if (BaseVfxMat)
+			{
+				if (UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseVfxMat, VeilComp))
+				{
+					DynMat->SetVectorParameterValue(TEXT("TintColor"), PortalColor);
+					DynMat->SetScalarParameterValue(TEXT("EmissiveStrength"), Exit.bLocked ? 1.5f : 3.0f);
+					VeilComp->SetMaterial(0, DynMat);
+				}
+				else
+				{
+					VeilComp->SetMaterial(0, BaseVfxMat);
+				}
+			}
+			SpawnedComponents.Add(VeilComp);
+		}
+
+		// Portal beacon light
+		UPointLightComponent* PortalLight = NewObject<UPointLightComponent>(this);
+		PortalLight->SetMobility(EComponentMobility::Movable);
+		PortalLight->SetupAttachment(SceneRoot);
+		PortalLight->RegisterComponent();
+		PortalLight->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 155.0f));
+		PortalLight->SetLightColor(PortalColor);
+		PortalLight->SetIntensityUnits(ELightUnits::Lumens);
+		PortalLight->SetIntensity(1250.0f);
+		PortalLight->SetAttenuationRadius(450.0f);
+		SpawnedComponents.Add(PortalLight);
+
+		if (FlickerLights.Num() < 20)
+		{
+			FIWFlickerLight FL;
+			FL.LightComp = PortalLight;
+			FL.BaseIntensity = 1250.0f;
+			FL.Phase = static_cast<float>((Exit.X * 29 + Exit.Z * 41) % 628) * 0.01f;
+			FlickerLights.Add(FL);
+		}
+
+		// Overhead portal label
+		UTextRenderComponent* LabelComp = NewObject<UTextRenderComponent>(this);
+		LabelComp->SetupAttachment(SceneRoot);
+		LabelComp->RegisterComponent();
+		LabelComp->SetRelativeLocation(BasePos + FVector(0.0f, 0.0f, 245.0f));
+		LabelComp->SetHorizontalAlignment(EHTA_Center);
+		LabelComp->SetVerticalAlignment(EVRTA_TextCenter);
+		LabelComp->SetWorldSize(21.0f);
+		const FString ExitTitle = Exit.Label.IsEmpty() ? TEXT("Passage") : Exit.Label;
+		const FString LabelText = Exit.LeadsTo.IsEmpty()
+			? FString::Printf(TEXT("%s %s"), Exit.bLocked ? TEXT("[LOCKED]") : TEXT("[EXIT]"), *ExitTitle)
+			: FString::Printf(TEXT("%s %s\n-> %s"), Exit.bLocked ? TEXT("[LOCKED]") : TEXT("[EXIT]"), *ExitTitle, *Exit.LeadsTo);
+		LabelComp->SetText(FText::FromString(LabelText));
+		LabelComp->SetTextRenderColor(Exit.bLocked ? FColor(245, 165, 95) : FColor(115, 245, 225));
+		SpawnedComponents.Add(LabelComp);
+		OverheadLabels.Add(LabelComp);
+	}
+}
+
+void AIWSceneBuilderActor::ApplySceneAtmosphere(const FIWSceneBlueprint& Blueprint)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	const FString ThemeLower = Blueprint.Theme.ToLower();
+	const FString TimeLower = Blueprint.Ambient.TimeOfDay.ToLower();
+	const FString FogLower = Blueprint.Ambient.FogLevel.ToLower();
+
+	// Resolve sun / moonlight color & intensity from blueprint ambient
+	FLinearColor SunColor = ParseHexColor(Blueprint.Ambient.SunColor, FLinearColor(0.75f, 0.82f, 1.0f));
+	float SunLux = FMath::Clamp(Blueprint.Ambient.SunIntensity * 2.2f, 0.6f, 6.5f);
+	FRotator SunRot(-48.0f, -35.0f, 0.0f);
+
+	if (TimeLower.Contains(TEXT("night")) || TimeLower.Contains(TEXT("midnight")) || ThemeLower.Contains(TEXT("crypt")) || ThemeLower.Contains(TEXT("abyss")))
+	{
+		SunColor = ParseHexColor(Blueprint.Ambient.SunColor, FLinearColor(0.45f, 0.58f, 0.92f));
+		SunLux = FMath::Clamp(Blueprint.Ambient.SunIntensity * 1.35f, 0.5f, 3.0f);
+		SunRot = FRotator(-56.0f, 25.0f, 0.0f);
+	}
+	else if (TimeLower.Contains(TEXT("dusk")) || TimeLower.Contains(TEXT("sunset")) || TimeLower.Contains(TEXT("dawn")))
+	{
+		SunColor = ParseHexColor(Blueprint.Ambient.SunColor, FLinearColor(1.0f, 0.68f, 0.42f));
+		SunLux = FMath::Clamp(Blueprint.Ambient.SunIntensity * 2.4f, 0.8f, 4.5f);
+		SunRot = FRotator(-32.0f, -55.0f, 0.0f);
+	}
+
+	ADirectionalLight* DirActor = nullptr;
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			DirActor = *It;
+			break;
+		}
+	}
+	if (!DirActor)
+	{
+		DirActor = World->SpawnActor<ADirectionalLight>();
+		if (DirActor)
+		{
+			SpawnedActors.Add(DirActor);
+		}
+	}
+	if (DirActor)
+	{
+		DirActor->SetActorRotation(SunRot);
+		if (UDirectionalLightComponent* DirComp = Cast<UDirectionalLightComponent>(DirActor->GetLightComponent()))
+		{
+			DirComp->SetMobility(EComponentMobility::Movable);
+			DirComp->SetLightColor(SunColor);
+			DirComp->SetIntensity(SunLux);
+			DirComp->SetForwardShadingPriority(10);
+		}
+	}
+
+	// Resolve exponential height fog from blueprint ambient
+	FLinearColor FogColor = ParseHexColor(Blueprint.Ambient.FogColor, FLinearColor(0.06f, 0.08f, 0.14f));
+	float FogDensity = FMath::Clamp(Blueprint.Ambient.FogDensity * 0.45f, 0.002f, 0.032f);
+	if (FogLower.Contains(TEXT("heavy")) || FogLower.Contains(TEXT("thick")) || ThemeLower.Contains(TEXT("swamp")) || ThemeLower.Contains(TEXT("mist")))
+	{
+		FogDensity = FMath::Max(FogDensity, 0.018f);
+	}
+	else if (FogLower.Contains(TEXT("clear")) || FogLower.Contains(TEXT("none")))
+	{
+		FogDensity = 0.003f;
+	}
+
+	AExponentialHeightFog* FogActor = nullptr;
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			FogActor = *It;
+			break;
+		}
+	}
+	if (!FogActor)
+	{
+		FogActor = World->SpawnActor<AExponentialHeightFog>();
+		if (FogActor)
+		{
+			SpawnedActors.Add(FogActor);
+		}
+	}
+	if (FogActor && FogActor->GetComponent())
+	{
+		UExponentialHeightFogComponent* FogComp = FogActor->GetComponent();
+		FogComp->SetMobility(EComponentMobility::Movable);
+		FogComp->SetFogDensity(FogDensity);
+		FogComp->SetFogInscatteringColor(FogColor);
+		FogComp->SetFogHeightFalloff(0.18f);
+		FogComp->SetStartDistance(250.0f);
+	}
+
+	// Resolve ambient skylight fill
+	FLinearColor SkyColor = ParseHexColor(Blueprint.Ambient.SkyColor, FLinearColor(0.28f, 0.34f, 0.52f));
+	ASkyLight* SkyActor = nullptr;
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			SkyActor = *It;
+			break;
+		}
+	}
+	if (!SkyActor)
+	{
+		SkyActor = World->SpawnActor<ASkyLight>();
+		if (SkyActor)
+		{
+			SpawnedActors.Add(SkyActor);
+		}
+	}
+	if (SkyActor && SkyActor->GetLightComponent())
+	{
+		USkyLightComponent* SkyComp = SkyActor->GetLightComponent();
+		SkyComp->SetMobility(EComponentMobility::Movable);
+		SkyComp->SetLightColor(SkyColor);
+		SkyComp->SetIntensity(0.75f);
 	}
 }
 
@@ -1602,6 +1858,10 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 		OldById.Add(OldEnt.Id, OldEnt);
 	}
 
+	bool bPlayedHitSfx = false;
+	bool bPlayedHealSfx = false;
+	UIWGameBridgeSubsystem* Bridge = GetGameInstance() ? GetGameInstance()->GetSubsystem<UIWGameBridgeSubsystem>() : nullptr;
+
 	for (const FIWEntity& NewEnt : Entities)
 	{
 		const FIWEntity* PrevEnt = OldById.Find(NewEnt.Id);
@@ -1646,6 +1906,11 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 								? FString::Printf(TEXT("-%d FALLEN!"), Delta)
 								: FString::Printf(TEXT("-%d"), Delta);
 							SpawnFloatingCombatText(SpawnLoc, Txt, FColor(248, 72, 68));
+							if (Bridge && !bPlayedHitSfx)
+							{
+								Bridge->PlaySfx(TEXT("SFX_HitImpact"), 0.78f);
+								bPlayedHitSfx = true;
+							}
 							if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
 							{
 								State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
@@ -1655,6 +1920,11 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 						{
 							const int32 HealDelta = NewEnt.Hp - PrevEnt->Hp;
 							SpawnFloatingCombatText(SpawnLoc, FString::Printf(TEXT("+%d"), HealDelta), FColor(92, 238, 138));
+							if (Bridge && !bPlayedHealSfx)
+							{
+								Bridge->PlaySfx(TEXT("SFX_HealChime"), 0.72f);
+								bPlayedHealSfx = true;
+							}
 						}
 					}
 				}
@@ -1737,6 +2007,12 @@ void AIWSceneBuilderActor::SpawnImpactBurstAt(const FVector& EndLoc, const FLine
 	Item.bIsImpactBurst = true;
 	Item.Color = Color;
 	ActiveVfxItems.Add(Item);
+
+	if (UIWGameBridgeSubsystem* Bridge = GetGameInstance() ? GetGameInstance()->GetSubsystem<UIWGameBridgeSubsystem>() : nullptr)
+	{
+		const bool bIsArcane = (Color.B > Color.R);
+		Bridge->PlaySfx(bIsArcane ? TEXT("SFX_SpellImpact") : TEXT("SFX_HitImpact"), 0.70f);
+	}
 }
 
 void AIWSceneBuilderActor::SpawnActionVfx(const FString& EntityId, const FString& ActionType, int32 TargetX, int32 TargetZ)
@@ -1907,6 +2183,19 @@ bool AIWSceneBuilderActor::FindInteractableAtCell(int32 CellX, int32 CellZ, FIWI
 		if (!Item.bHidden && Item.X == CellX && Item.Z == CellZ)
 		{
 			OutInteractable = Item;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AIWSceneBuilderActor::FindExitAtCell(int32 CellX, int32 CellZ, FIWExit& OutExit) const
+{
+	for (const FIWExit& Exit : CachedBlueprint.Exits)
+	{
+		if (Exit.X == CellX && Exit.Z == CellZ)
+		{
+			OutExit = Exit;
 			return true;
 		}
 	}

@@ -1199,6 +1199,10 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarRestClicked)
 							[ SNew(STextBlock).Text(FText::FromString(TEXT("Short Rest"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.60f, 0.90f, 0.68f, 1.0f))) ]
 						]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(12.0f, 0.0f, 0.0f, 0.0f))
+						[
+							SAssignNew(ClassAbilitiesRowBox, SHorizontalBox)
+						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
@@ -1564,6 +1568,36 @@ void SIWGameHudWidget::RefreshAll()
 				];
 		}
 	}
+
+	if (ClassAbilitiesRowBox.IsValid())
+	{
+		ClassAbilitiesRowBox->ClearChildren();
+		const FIWEntity* SelectedHero = Bridge->FindEntityById(Bridge->SelectedHeroId);
+		if (SelectedHero && SelectedHero->Abilities.Num() > 0)
+		{
+			const FLinearColor AbilityGold(0.96f, 0.84f, 0.44f, 1.0f);
+			const int32 MaxAbil = FMath::Min(4, SelectedHero->Abilities.Num());
+			for (int32 i = 0; i < MaxAbil; ++i)
+			{
+				const FString AbilId = SelectedHero->Abilities[i];
+				const FString Label = FormatDisplayLabel(AbilId);
+				ClassAbilitiesRowBox->AddSlot()
+					.AutoWidth()
+					.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&PillSelectedButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnClassAbilityClicked, AbilId)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(Label))
+							.Font(MakeHudFont(true, 10))
+							.ColorAndOpacity(FSlateColor(AbilityGold))
+						]
+					];
+			}
+		}
+	}
 }
 
 void SIWGameHudWidget::AppendLogEntry(const FString& Speaker, const FString& Message, const FLinearColor& Color)
@@ -1667,6 +1701,10 @@ void SIWGameHudWidget::RefreshCreatorVisuals()
 
 FReply SIWGameHudWidget::OnOpenCreatorClicked()
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	}
 	PreviousModeBeforeCreator = (CurrentMode == EIWHudMode::Playing) ? EIWHudMode::Playing : EIWHudMode::Landing;
 	SetHudMode(EIWHudMode::CharacterCreator);
 	return FReply::Handled();
@@ -1674,6 +1712,10 @@ FReply SIWGameHudWidget::OnOpenCreatorClicked()
 
 FReply SIWGameHudWidget::OnCloseCreatorClicked()
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	}
 	SetHudMode(PreviousModeBeforeCreator);
 	return FReply::Handled();
 }
@@ -2099,6 +2141,36 @@ void SIWGameHudWidget::RefreshInitiativeBar()
 				];
 		}
 	}
+
+	if (ClassAbilitiesRowBox.IsValid())
+	{
+		ClassAbilitiesRowBox->ClearChildren();
+		const FIWEntity* SelectedHero = Bridge->FindEntityById(Bridge->SelectedHeroId);
+		if (SelectedHero && SelectedHero->Abilities.Num() > 0)
+		{
+			const FLinearColor AbilityGold(0.96f, 0.84f, 0.44f, 1.0f);
+			const int32 MaxAbil = FMath::Min(4, SelectedHero->Abilities.Num());
+			for (int32 i = 0; i < MaxAbil; ++i)
+			{
+				const FString AbilId = SelectedHero->Abilities[i];
+				const FString Label = FormatDisplayLabel(AbilId);
+				ClassAbilitiesRowBox->AddSlot()
+					.AutoWidth()
+					.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&PillSelectedButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnClassAbilityClicked, AbilId)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(Label))
+							.Font(MakeHudFont(true, 10))
+							.ColorAndOpacity(FSlateColor(AbilityGold))
+						]
+					];
+			}
+		}
+	}
 }
 
 FString SIWGameHudWidget::FormatAttrMod(int32 Score)
@@ -2415,6 +2487,10 @@ FReply SIWGameHudWidget::OnContinueSavedClicked()
 
 FReply SIWGameHudWidget::OnToggleDrawerTab(EIWDrawerTab Tab)
 {
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	}
 	ActiveDrawerTab = (ActiveDrawerTab == Tab || Tab == EIWDrawerTab::None) ? EIWDrawerTab::None : Tab;
 	RefreshDrawerContents();
 	return FReply::Handled();
@@ -2424,6 +2500,7 @@ FReply SIWGameHudWidget::OnSaveSlotClicked(int32 SlotIndex)
 {
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
 		Bridge->SaveCampaignSlot(SlotIndex);
 		RefreshAll();
 	}
@@ -2434,6 +2511,7 @@ FReply SIWGameHudWidget::OnLoadSlotClicked(int32 SlotIndex)
 {
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
 		if (Bridge->LoadCampaignSlot(SlotIndex))
 		{
 			SetHudMode(EIWHudMode::Playing);
@@ -2447,7 +2525,18 @@ FReply SIWGameHudWidget::OnEndTurnClicked()
 {
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
 		Bridge->EndCombatTurn();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnClassAbilityClicked(FString AbilityName)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("%s prepares [%s]..."), *Bridge->GetSelectedHeroName(), *FormatDisplayLabel(AbilityName)), FLinearColor(0.94f, 0.80f, 0.42f, 1.0f));
+		Bridge->UseClassAbility(AbilityName);
 	}
 	return FReply::Handled();
 }

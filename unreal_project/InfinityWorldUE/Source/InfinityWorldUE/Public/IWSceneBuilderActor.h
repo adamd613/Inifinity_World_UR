@@ -178,6 +178,7 @@ public:
 
 	bool FindEntityAtCell(int32 CellX, int32 CellZ, FIWEntity& OutEntity) const;
 	bool FindInteractableAtCell(int32 CellX, int32 CellZ, FIWInteractable& OutInteractable) const;
+	bool FindExitAtCell(int32 CellX, int32 CellZ, FIWExit& OutExit) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -231,7 +232,9 @@ private:
 	void SpawnObstacles(const FIWSceneBlueprint& Blueprint);
 	void SpawnInteractables(const FIWSceneBlueprint& Blueprint);
 	void SpawnSurfaces(const FIWSceneBlueprint& Blueprint);
+	void SpawnExits(const FIWSceneBlueprint& Blueprint);
 	void SpawnLights(const FIWSceneBlueprint& Blueprint);
+	void ApplySceneAtmosphere(const FIWSceneBlueprint& Blueprint);
 	void SpawnEntities(const FIWSceneBlueprint& Blueprint, const TArray<FIWEntity>& Entities);
 	void SpawnSingleEntity(const FIWSceneBlueprint& Blueprint, const FIWEntity& Ent);
 	void SyncEntitiesInPlace(const TArray<FIWEntity>& Entities);
