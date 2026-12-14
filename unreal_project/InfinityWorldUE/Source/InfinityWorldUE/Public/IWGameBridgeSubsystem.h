@@ -18,6 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnSelectedHeroChanged, const FStr
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnEntityMoved, const FString&, EntityId, int32, CellX, int32, CellZ);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnEntityActionTriggered, const FString&, EntityId, const FString&, ActionType, int32, TargetX, int32, TargetZ);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnHealthChecked, bool, bOk, const FString&, RawResponse);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnDiceRollReceived, const FIWRollRecord&, Roll);
 
 /**
  * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
@@ -74,6 +75,23 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
 	bool bServerHasGeminiKey = false;
 
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	int32 PartyGold = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	TArray<FIWItem> PartyInventory;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	TArray<FIWQuest> ActiveQuests;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	FIWCombatState CurrentCombat;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Dice")
+	FIWRollRecord LastDiceRoll;
+
+	FString LastSeenRollLogId;
+
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
 	FIWOnSceneBlueprintLoaded OnSceneBlueprintLoaded;
 
@@ -100,6 +118,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
 	FIWOnHealthChecked OnHealthChecked;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Dice")
+	FIWOnDiceRollReceived OnDiceRollReceived;
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
 	void CheckHealth();
@@ -170,6 +191,21 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void ShortRestParty();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void EndCombatTurn();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	bool SaveCampaignSlot(int32 SlotIndex);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
+	bool LoadCampaignSlot(int32 SlotIndex);
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Saves")
+	FString GetSaveSlotSummary(int32 SlotIndex) const;
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Saves")
+	bool HasAnySaveSlot() const;
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Voice")
 	void RequestNarrationAudio(const FString& Text);

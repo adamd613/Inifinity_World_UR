@@ -9,6 +9,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ConfigCacheIni.h"
+#include "HAL/FileManager.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundWave.h"
 #include "Kismet/GameplayStatics.h"
@@ -484,6 +485,142 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 
 	const TSharedPtr<FJsonObject>* ActiveStateObj = (StatePtr && StatePtr->IsValid()) ? StatePtr : &RootObj;
 
+	double GoldVal = 0.0;
+	if ((*ActiveStateObj)->TryGetNumberField(TEXT("gold"), GoldVal))
+	{
+		PartyGold = static_cast<int32>(GoldVal);
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* InvArr = nullptr;
+	if ((*ActiveStateObj)->TryGetArrayField(TEXT("inventory"), InvArr) && InvArr)
+	{
+		PartyInventory.Empty();
+		for (const auto& Val : *InvArr)
+		{
+			const TSharedPtr<FJsonObject> ItemObj = Val->AsObject();
+			if (!ItemObj.IsValid()) continue;
+			FIWItem Item;
+			ItemObj->TryGetStringField(TEXT("name"), Item.Name);
+			ItemObj->TryGetNumberField(TEXT("quantity"), Item.Quantity);
+			ItemObj->TryGetStringField(TEXT("kind"), Item.Kind);
+			ItemObj->TryGetStringField(TEXT("rarity"), Item.Rarity);
+			ItemObj->TryGetStringField(TEXT("description"), Item.Description);
+			if (!Item.Name.IsEmpty())
+			{
+				PartyInventory.Add(Item);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* QuestsArr = nullptr;
+	if ((*ActiveStateObj)->TryGetArrayField(TEXT("quests"), QuestsArr) && QuestsArr)
+	{
+		ActiveQuests.Empty();
+		for (const auto& Val : *QuestsArr)
+		{
+			const TSharedPtr<FJsonObject> QObj = Val->AsObject();
+			if (!QObj.IsValid()) continue;
+			FIWQuest Q;
+			QObj->TryGetStringField(TEXT("title"), Q.Title);
+			QObj->TryGetStringField(TEXT("status"), Q.Status);
+			QObj->TryGetStringField(TEXT("note"), Q.Note);
+			QObj->TryGetStringField(TEXT("category"), Q.Category);
+			const TArray<TSharedPtr<FJsonValue>>* ObjArr = nullptr;
+			if (QObj->TryGetArrayField(TEXT("objectives"), ObjArr) && ObjArr)
+			{
+				for (const auto& Ov : *ObjArr)
+				{
+					const TSharedPtr<FJsonObject> OObj = Ov->AsObject();
+					if (!OObj.IsValid()) continue;
+					FString ObjText;
+					bool bComp = false;
+					OObj->TryGetStringField(TEXT("text"), ObjText);
+					OObj->TryGetBoolField(TEXT("completed"), bComp);
+					if (!ObjText.IsEmpty())
+					{
+						Q.Objectives.Add(FString::Printf(TEXT("%s %s"), bComp ? TEXT("[x]") : TEXT("[ ]"), *ObjText));
+					}
+				}
+			}
+			if (!Q.Title.IsEmpty())
+			{
+				ActiveQuests.Add(Q);
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* CombatPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("combat"), CombatPtr) && CombatPtr && CombatPtr->IsValid())
+	{
+		CurrentCombat = FIWCombatState();
+		(*CombatPtr)->TryGetBoolField(TEXT("active"), CurrentCombat.bActive);
+		(*CombatPtr)->TryGetNumberField(TEXT("round"), CurrentCombat.Round);
+		(*CombatPtr)->TryGetNumberField(TEXT("turnIndex"), CurrentCombat.TurnIndex);
+		(*CombatPtr)->TryGetBoolField(TEXT("actionAvailable"), CurrentCombat.bActionAvailable);
+		(*CombatPtr)->TryGetBoolField(TEXT("bonusAvailable"), CurrentCombat.bBonusAvailable);
+		(*CombatPtr)->TryGetNumberField(TEXT("movementLeft"), CurrentCombat.MovementLeft);
+		const TArray<TSharedPtr<FJsonValue>>* OrderArr = nullptr;
+		if ((*CombatPtr)->TryGetArrayField(TEXT("order"), OrderArr) && OrderArr)
+		{
+			for (const auto& Ov : *OrderArr)
+			{
+				FString Cid;
+				if (Ov->TryGetString(Cid) && !Cid.IsEmpty())
+				{
+					CurrentCombat.Order.Add(Cid);
+				}
+			}
+		}
+	}
+
+	// Scan log entries from newest to oldest for latest dice roll
+	const TArray<TSharedPtr<FJsonValue>>* LogArr = nullptr;
+	if ((*ActiveStateObj)->TryGetArrayField(TEXT("log"), LogArr) && LogArr)
+	{
+		for (int32 i = LogArr->Num() - 1; i >= 0; --i)
+		{
+			const TSharedPtr<FJsonObject> EntryObj = (*LogArr)[i]->AsObject();
+			if (!EntryObj.IsValid()) continue;
+			const TSharedPtr<FJsonObject>* RollPtr = nullptr;
+			if (EntryObj->TryGetObjectField(TEXT("roll"), RollPtr) && RollPtr && RollPtr->IsValid())
+			{
+				FString LogId;
+				EntryObj->TryGetStringField(TEXT("id"), LogId);
+				if (LogId.IsEmpty())
+				{
+					LogId = FString::Printf(TEXT("idx_%d"), i);
+				}
+				if (LogId != LastSeenRollLogId)
+				{
+					LastSeenRollLogId = LogId;
+					FIWRollRecord Roll;
+					(*RollPtr)->TryGetStringField(TEXT("kind"), Roll.Kind);
+					(*RollPtr)->TryGetStringField(TEXT("label"), Roll.Label);
+					(*RollPtr)->TryGetStringField(TEXT("actorName"), Roll.ActorName);
+					(*RollPtr)->TryGetNumberField(TEXT("sides"), Roll.Sides);
+					(*RollPtr)->TryGetNumberField(TEXT("modifier"), Roll.Modifier);
+					(*RollPtr)->TryGetNumberField(TEXT("total"), Roll.Total);
+					double DcVal = 0.0;
+					if ((*RollPtr)->TryGetNumberField(TEXT("dc"), DcVal))
+					{
+						Roll.DC = static_cast<int32>(DcVal);
+						Roll.bHasDC = (Roll.DC > 0);
+					}
+					(*RollPtr)->TryGetBoolField(TEXT("success"), Roll.bSuccess);
+					(*RollPtr)->TryGetBoolField(TEXT("critical"), Roll.bCritical);
+					const TArray<TSharedPtr<FJsonValue>>* DiceArr = nullptr;
+					if ((*RollPtr)->TryGetArrayField(TEXT("dice"), DiceArr) && DiceArr && DiceArr->Num() > 0)
+					{
+						Roll.DieResult = static_cast<int32>((*DiceArr)[0]->AsNumber());
+					}
+					LastDiceRoll = Roll;
+					OnDiceRollReceived.Broadcast(LastDiceRoll);
+				}
+				break;
+			}
+		}
+	}
+
 	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
 	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
 	{
@@ -497,13 +634,17 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 	{
 		ParseSceneObject(*ScenePtr, CurrentScene);
 		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
-		UpdateMusicForCurrentScene(false);
+		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
 	else if (RootObj->HasField(TEXT("obstacles")) && RootObj->HasField(TEXT("width")))
 	{
 		ParseSceneObject(RootObj, CurrentScene);
 		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
-		UpdateMusicForCurrentScene(false);
+		UpdateMusicForCurrentScene(CurrentCombat.bActive);
+	}
+	else
+	{
+		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
 
 	FString PremiseFallback;
@@ -756,6 +897,144 @@ void UIWGameBridgeSubsystem::ShortRestParty()
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
 	SendPlayerAction(TEXT("The party pauses to take a short rest, binding wounds and recovering strength."));
+}
+
+void UIWGameBridgeSubsystem::EndCombatTurn()
+{
+	EnsureSelectedHeroValid();
+	SendPlayerAction(FString::Printf(TEXT("%s finishes their combat turn cleanly and yields initiative to the next combatant."), *GetSelectedHeroName()));
+}
+
+bool UIWGameBridgeSubsystem::SaveCampaignSlot(int32 SlotIndex)
+{
+	if (LastRawGameStateJson.IsEmpty())
+	{
+		OnStatusMessage.Broadcast(TEXT("Start an adventure before saving to a campaign slot."));
+		return false;
+	}
+	const int32 ClampedSlot = FMath::Clamp(SlotIndex, 1, 3);
+	const FString SaveDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldSaves"));
+	IFileManager::Get().MakeDirectory(*SaveDir, true);
+	const FString SavePath = FPaths::Combine(SaveDir, FString::Printf(TEXT("slot_%d.json"), ClampedSlot));
+	if (FFileHelper::SaveStringToFile(LastRawGameStateJson, *SavePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Campaign saved to Slot %d (%s)."), ClampedSlot, *CurrentScene.Name));
+		return true;
+	}
+	OnStatusMessage.Broadcast(FString::Printf(TEXT("Failed writing save file to Slot %d."), ClampedSlot));
+	return false;
+}
+
+bool UIWGameBridgeSubsystem::LoadCampaignSlot(int32 SlotIndex)
+{
+	const int32 ClampedSlot = FMath::Clamp(SlotIndex, 1, 3);
+	const FString SavePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldSaves"), FString::Printf(TEXT("slot_%d.json"), ClampedSlot));
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *SavePath) || JsonStr.IsEmpty())
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Save Slot %d is empty."), ClampedSlot));
+		return false;
+	}
+
+	LastSeenRollLogId.Empty();
+	if (!ParseGameStateJson(JsonStr))
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Save Slot %d could not be parsed."), ClampedSlot));
+		return false;
+	}
+
+	// Restore latest DM narration & choices for the loaded save
+	TSharedPtr<FJsonObject> RootObj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+	{
+		const TArray<TSharedPtr<FJsonValue>>* LogArr = nullptr;
+		if (RootObj->TryGetArrayField(TEXT("log"), LogArr) && LogArr)
+		{
+			for (int32 i = LogArr->Num() - 1; i >= 0; --i)
+			{
+				const TSharedPtr<FJsonObject> Entry = (*LogArr)[i]->AsObject();
+				if (!Entry.IsValid()) continue;
+				FString Kind, Txt;
+				Entry->TryGetStringField(TEXT("kind"), Kind);
+				Entry->TryGetStringField(TEXT("text"), Txt);
+				if (Kind == TEXT("dm") && !Txt.IsEmpty())
+				{
+					LastNarration = CleanDisplayMarkdown(Txt);
+					OnDMNarrationReceived.Broadcast(LastNarration);
+					break;
+				}
+			}
+		}
+	}
+
+	if (CurrentChoices.Num() == 0)
+	{
+		CurrentChoices = { TEXT("Scout the surrounding area"), TEXT("Check equipment and continue"), TEXT("Speak with companions") };
+	}
+	OnChoicesUpdated.Broadcast(CurrentChoices);
+	OnStatusMessage.Broadcast(FString::Printf(TEXT("Loaded Slot %d: %s"), ClampedSlot, *CurrentScene.Name));
+	return true;
+}
+
+FString UIWGameBridgeSubsystem::GetSaveSlotSummary(int32 SlotIndex) const
+{
+	const int32 ClampedSlot = FMath::Clamp(SlotIndex, 1, 3);
+	const FString SavePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldSaves"), FString::Printf(TEXT("slot_%d.json"), ClampedSlot));
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *SavePath) || JsonStr.IsEmpty())
+	{
+		return TEXT("Empty Slot");
+	}
+	TSharedPtr<FJsonObject> RootObj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (!FJsonSerializer::Deserialize(Reader, RootObj) || !RootObj.IsValid())
+	{
+		return TEXT("Corrupted Save");
+	}
+
+	FString SceneName = TEXT("Unknown Realm");
+	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
+	if (RootObj->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
+	{
+		(*ScenePtr)->TryGetStringField(TEXT("name"), SceneName);
+	}
+
+	FString HeroName = TEXT("Hero");
+	int32 HeroLevel = 1;
+	const TSharedPtr<FJsonObject>* EntPtr = nullptr;
+	if (RootObj->TryGetObjectField(TEXT("entities"), EntPtr) && EntPtr && EntPtr->IsValid())
+	{
+		for (const auto& Pair : (*EntPtr)->Values)
+		{
+			const TSharedPtr<FJsonObject> EObj = Pair.Value->AsObject();
+			if (!EObj.IsValid()) continue;
+			FString Faction;
+			EObj->TryGetStringField(TEXT("faction"), Faction);
+			if (Faction == TEXT("party"))
+			{
+				EObj->TryGetStringField(TEXT("name"), HeroName);
+				EObj->TryGetNumberField(TEXT("level"), HeroLevel);
+				bool bIsPlayer = false;
+				if (EObj->TryGetBoolField(TEXT("isPlayer"), bIsPlayer) && bIsPlayer) break;
+			}
+		}
+	}
+
+	return FString::Printf(TEXT("%s  ·  %s (Lv %d)"), *SceneName, *HeroName, HeroLevel);
+}
+
+bool UIWGameBridgeSubsystem::HasAnySaveSlot() const
+{
+	for (int32 Slot = 1; Slot <= 3; ++Slot)
+	{
+		const FString SavePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("InfinityWorldSaves"), FString::Printf(TEXT("slot_%d.json"), Slot));
+		if (FPaths::FileExists(SavePath))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 UTexture2D* UIWGameBridgeSubsystem::GetOrLoadPortraitByArchetype(const FString& Archetype)
@@ -1221,6 +1500,42 @@ void UIWGameBridgeSubsystem::ParseEntitiesObject(const TSharedPtr<FJsonObject>& 
 		Obj->TryGetNumberField(TEXT("defense"), Ent.Defense);
 		Obj->TryGetNumberField(TEXT("speed"), Ent.Speed);
 		Obj->TryGetNumberField(TEXT("level"), Ent.Level);
+		Obj->TryGetNumberField(TEXT("xp"), Ent.Xp);
+		const TSharedPtr<FJsonObject>* AttrPtr = nullptr;
+		if (Obj->TryGetObjectField(TEXT("attributes"), AttrPtr) && AttrPtr && AttrPtr->IsValid())
+		{
+			(*AttrPtr)->TryGetNumberField(TEXT("might"), Ent.Might);
+			(*AttrPtr)->TryGetNumberField(TEXT("agility"), Ent.Agility);
+			(*AttrPtr)->TryGetNumberField(TEXT("resilience"), Ent.Resilience);
+			(*AttrPtr)->TryGetNumberField(TEXT("intellect"), Ent.Intellect);
+			(*AttrPtr)->TryGetNumberField(TEXT("awareness"), Ent.Awareness);
+			(*AttrPtr)->TryGetNumberField(TEXT("presence"), Ent.Presence);
+		}
+		const TArray<TSharedPtr<FJsonValue>>* CondArr = nullptr;
+		if (Obj->TryGetArrayField(TEXT("conditions"), CondArr) && CondArr)
+		{
+			for (const auto& Cv : *CondArr)
+			{
+				const TSharedPtr<FJsonObject> CObj = Cv->AsObject();
+				FString CName;
+				if (CObj.IsValid() && CObj->TryGetStringField(TEXT("name"), CName) && !CName.IsEmpty())
+				{
+					Ent.Conditions.Add(CName);
+				}
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* AbilArr = nullptr;
+		if (Obj->TryGetArrayField(TEXT("abilities"), AbilArr) && AbilArr)
+		{
+			for (const auto& Av : *AbilArr)
+			{
+				FString AbilId;
+				if (Av->TryGetString(AbilId) && !AbilId.IsEmpty())
+				{
+					Ent.Abilities.Add(AbilId);
+				}
+			}
+		}
 		Obj->TryGetStringField(TEXT("color"), Ent.Color);
 		Obj->TryGetBoolField(TEXT("isBoss"), Ent.bIsBoss);
 		Obj->TryGetBoolField(TEXT("isPlayer"), Ent.bIsPlayer);

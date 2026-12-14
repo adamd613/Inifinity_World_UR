@@ -16,6 +16,7 @@ class UPointLightComponent;
 class UAnimSequence;
 class USkeleton;
 class UIWCharacterAnimInstance;
+class UMaterialInstanceDynamic;
 
 USTRUCT()
 struct FIWEntityAnimState
@@ -46,6 +47,32 @@ struct FIWFlickerLight
 	TWeakObjectPtr<UPointLightComponent> LightComp;
 	float BaseIntensity = 1600.0f;
 	float Phase = 0.0f;
+};
+
+USTRUCT()
+struct FIWFloatingText
+{
+	GENERATED_BODY()
+
+	TWeakObjectPtr<UTextRenderComponent> TextComp;
+	float Elapsed = 0.0f;
+	float Lifetime = 1.35f;
+	FVector StartLoc = FVector::ZeroVector;
+};
+
+USTRUCT()
+struct FIWActionVfxItem
+{
+	GENERATED_BODY()
+
+	TWeakObjectPtr<UStaticMeshComponent> MeshComp;
+	TWeakObjectPtr<UPointLightComponent> LightComp;
+	FVector StartLoc = FVector::ZeroVector;
+	FVector EndLoc = FVector::ZeroVector;
+	float Elapsed = 0.0f;
+	float Duration = 0.42f;
+	bool bIsImpactBurst = false;
+	FLinearColor Color = FLinearColor(0.62f, 0.36f, 1.0f, 1.0f);
 };
 
 /**
@@ -98,6 +125,12 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Fallback")
 	UStaticMesh* FallbackCylinderMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Fallback")
+	UStaticMesh* FallbackSphereMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Fallback")
+	UMaterialInterface* DynamicVfxMaterial;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Fallback")
 	UMaterialInterface* DefaultDarkFloorMaterial;
@@ -161,6 +194,8 @@ private:
 	TMap<FString, FIWEntityAnimState> EntityAnimStates;
 	TMap<USkeleton*, TMap<FName, UAnimSequence*>> SkeletonClipCache;
 	TArray<FIWFlickerLight> FlickerLights;
+	TArray<FIWFloatingText> FloatingTexts;
+	TArray<FIWActionVfxItem> ActiveVfxItems;
 	TArray<UTextRenderComponent*> OverheadLabels;
 	FIWSceneBlueprint CachedBlueprint;
 	TArray<FIWEntity> CachedEntities;
@@ -202,4 +237,8 @@ private:
 	void SyncEntitiesInPlace(const TArray<FIWEntity>& Entities);
 	const TMap<FName, UAnimSequence*>& FindAnimationsForSkeleton(USkeleton* Skel);
 	void AttachEquipmentAndRaceVisuals(USkeletalMeshComponent* SkelComp, const FIWEntity& Ent, bool bIsLegacyHumanoid);
+	void SpawnFloatingCombatText(const FVector& WorldPos, const FString& Text, const FColor& Color);
+	void SpawnActionVfx(const FString& EntityId, const FString& ActionType, int32 TargetX, int32 TargetZ);
+	void SpawnImpactBurstAt(const FVector& EndLoc, const FLinearColor& Color, float Duration = 0.34f);
+	static FLinearColor ResolveSurfaceColor(const FString& SurfaceType, bool& bOutEmitLight);
 };

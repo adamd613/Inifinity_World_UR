@@ -30,6 +30,15 @@ enum class EIWHudMode : uint8
 	Playing
 };
 
+enum class EIWDrawerTab : uint8
+{
+	None,
+	Character,
+	Inventory,
+	Quests,
+	Saves
+};
+
 /**
  * Cross-platform (Windows & Mac) Baldur's Gate 3-style obsidian-and-gold Slate UI:
  * 1) Orbiting 3D Arena Landing Screen
@@ -44,10 +53,12 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	void RefreshAll();
 	void AppendLogEntry(const FString& Speaker, const FString& Message, const FLinearColor& Color);
 	void SetStatusBanner(const FString& StatusText);
 	void SetHealthStatus(bool bOnline);
+	void ShowDiceRollBanner(const FIWRollRecord& Roll);
 	void SetHudMode(EIWHudMode NewMode);
 	bool IsCreatorOpen() const { return CurrentMode != EIWHudMode::Playing; }
 
@@ -101,10 +112,34 @@ private:
 	TSharedPtr<STextBlock> LandingVoiceText;
 	TSharedPtr<STextBlock> LandingMusicText;
 	TSharedPtr<STextBlock> LandingApiKeyBtnText;
+	TSharedPtr<SButton> ContinueSaveBtn;
 
 	// API Key Onboarding Modal widgets
 	TSharedPtr<SEditableTextBox> ModalApiKeyInput;
 	TSharedPtr<STextBlock> ModalApiKeyStatusText;
+
+	// Initiative Tracker Bar & d20 Dice Banner widgets
+	TSharedPtr<SWidget> InitiativeBarBox;
+	TSharedPtr<SHorizontalBox> InitiativeOrderRow;
+	TSharedPtr<STextBlock> InitiativeRoundText;
+	TSharedPtr<STextBlock> InitiativeActionStateText;
+
+	TSharedPtr<SWidget> DiceBannerRoot;
+	TSharedPtr<STextBlock> DiceTitleText;
+	TSharedPtr<STextBlock> DiceTotalText;
+	TSharedPtr<STextBlock> DiceBreakdownText;
+	TSharedPtr<STextBlock> DiceOutcomeText;
+	float DiceBannerRemainingSec = 0.0f;
+
+	// Right-Side Obsidian RPG Drawer widgets
+	EIWDrawerTab ActiveDrawerTab = EIWDrawerTab::None;
+	TSharedPtr<SWidget> DrawerRoot;
+	TSharedPtr<STextBlock> DrawerTitleText;
+	TSharedPtr<SVerticalBox> DrawerContentBox;
+	TSharedPtr<SButton> SheetTabBtn;
+	TSharedPtr<SButton> BagTabBtn;
+	TSharedPtr<SButton> QuestsTabBtn;
+	TSharedPtr<SButton> SavesTabBtn;
 
 	// Playing HUD widgets
 	TSharedPtr<STextBlock> SceneTitleText;
@@ -140,6 +175,16 @@ private:
 	static FString GetArchetypeBlurb(const FString& Archetype);
 	TSharedPtr<FSlateBrush> GetOrCreateBrushForEntity(const FIWEntity& Ent);
 	void RefreshCreatorVisuals();
+	void RefreshInitiativeBar();
+	void RefreshDrawerContents();
+	static FString FormatAttrMod(int32 Score);
+	static FLinearColor GetRarityColor(const FString& Rarity);
+
+	FReply OnContinueSavedClicked();
+	FReply OnToggleDrawerTab(EIWDrawerTab Tab);
+	FReply OnSaveSlotClicked(int32 SlotIndex);
+	FReply OnLoadSlotClicked(int32 SlotIndex);
+	FReply OnEndTurnClicked();
 
 	FReply OnOpenCreatorClicked();
 	FReply OnCloseCreatorClicked();

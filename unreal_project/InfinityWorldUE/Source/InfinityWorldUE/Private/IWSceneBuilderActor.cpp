@@ -20,6 +20,7 @@
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
 AIWSceneBuilderActor::AIWSceneBuilderActor()
@@ -39,6 +40,18 @@ AIWSceneBuilderActor::AIWSceneBuilderActor()
 	if (CylFinder.Succeeded())
 	{
 		FallbackCylinderMesh = CylFinder.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (SphereFinder.Succeeded())
+	{
+		FallbackSphereMesh = SphereFinder.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> DynVfxFinder(TEXT("/Game/InfinityWorld/Materials/M_IWDynamicVfx.M_IWDynamicVfx"));
+	if (DynVfxFinder.Succeeded())
+	{
+		DynamicVfxMaterial = DynVfxFinder.Object;
 	}
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> DarkMatFinder(TEXT("/Game/InfinityWorld/Materials/M_DarkArenaStone.M_DarkArenaStone"));
@@ -292,12 +305,15 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 		}
 	}
 
-	// Orient overhead HP labels cleanly toward the camera
-	if (OverheadLabels.Num() > 0)
+	// Orient overhead HP labels & animate floating combat text cleanly toward the camera
+	FVector CamLoc = FVector::ZeroVector;
+	bool bHasCam = false;
+	if (OverheadLabels.Num() > 0 || FloatingTexts.Num() > 0)
 	{
 		if (APlayerCameraManager* CamMgr = UGameplayStatics::GetPlayerCameraManager(this, 0))
 		{
-			const FVector CamLoc = CamMgr->GetCameraLocation();
+			CamLoc = CamMgr->GetCameraLocation();
+			bHasCam = true;
 			for (UTextRenderComponent* Label : OverheadLabels)
 			{
 				if (IsValid(Label))
@@ -310,6 +326,92 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 				}
 			}
 		}
+	}
+
+	// Animate floating combat damage / heal text
+	for (int32 i = FloatingTexts.Num() - 1; i >= 0; --i)
+	{
+		FIWFloatingText& FT = FloatingTexts[i];
+		FT.Elapsed += DeltaTime;
+		if (!FT.TextComp.IsValid() || FT.Elapsed >= FT.Lifetime)
+		{
+			if (FT.TextComp.IsValid())
+			{
+				SpawnedComponents.Remove(FT.TextComp.Get());
+				FT.TextComp->DestroyComponent();
+			}
+			FloatingTexts.RemoveAtSwap(i);
+			continue;
+		}
+		UTextRenderComponent* TC = FT.TextComp.Get();
+		TC->SetRelativeLocation(FT.StartLoc + FVector(0.0f, 0.0f, FT.Elapsed * 85.0f));
+		if (bHasCam)
+		{
+			const FVector ToCam = (CamLoc - TC->GetComponentLocation()).GetSafeNormal();
+			if (!ToCam.IsNearlyZero())
+			{
+				TC->SetWorldRotation(ToCam.Rotation());
+			}
+		}
+	}
+
+	// Animate spell projectiles & impact flashes
+	TArray<TPair<FVector, FLinearColor>> PendingBursts;
+	for (int32 i = ActiveVfxItems.Num() - 1; i >= 0; --i)
+	{
+		FIWActionVfxItem& Item = ActiveVfxItems[i];
+		Item.Elapsed += DeltaTime;
+		const float Alpha = FMath::Clamp(Item.Elapsed / FMath::Max(0.05f, Item.Duration), 0.0f, 1.0f);
+		if (Item.Elapsed >= Item.Duration)
+		{
+			if (!Item.bIsImpactBurst)
+			{
+				PendingBursts.Add(TPair<FVector, FLinearColor>(Item.EndLoc, Item.Color));
+			}
+			if (Item.MeshComp.IsValid())
+			{
+				SpawnedComponents.Remove(Item.MeshComp.Get());
+				Item.MeshComp->DestroyComponent();
+			}
+			if (Item.LightComp.IsValid())
+			{
+				SpawnedComponents.Remove(Item.LightComp.Get());
+				Item.LightComp->DestroyComponent();
+			}
+			ActiveVfxItems.RemoveAtSwap(i);
+			continue;
+		}
+
+		if (Item.bIsImpactBurst)
+		{
+			if (Item.MeshComp.IsValid())
+			{
+				const float S = FMath::Lerp(0.45f, 1.85f, Alpha);
+				Item.MeshComp->SetRelativeScale3D(FVector(S, S, S * 0.45f));
+			}
+			if (Item.LightComp.IsValid())
+			{
+				Item.LightComp->SetIntensity(3400.0f * (1.0f - Alpha));
+			}
+		}
+		else
+		{
+			const FVector Pos = FMath::Lerp(Item.StartLoc, Item.EndLoc, Alpha) + FVector(0.0f, 0.0f, FMath::Sin(Alpha * PI) * 85.0f);
+			if (Item.MeshComp.IsValid())
+			{
+				Item.MeshComp->SetRelativeLocation(Pos);
+				const float Pulse = 0.24f + 0.06f * FMath::Sin(Alpha * 18.0f);
+				Item.MeshComp->SetRelativeScale3D(FVector(Pulse));
+			}
+			if (Item.LightComp.IsValid())
+			{
+				Item.LightComp->SetRelativeLocation(Pos);
+			}
+		}
+	}
+	for (const TPair<FVector, FLinearColor>& Burst : PendingBursts)
+	{
+		SpawnImpactBurstAt(Burst.Key, Burst.Value, 0.36f);
 	}
 }
 
@@ -413,6 +515,8 @@ void AIWSceneBuilderActor::HandleEntityActionTriggered(const FString& EntityId, 
 	{
 		State->AnimInstance->TriggerAction(MappedAction);
 	}
+
+	SpawnActionVfx(EntityId, ActionType, TargetX, TargetZ);
 
 	State->ActionType = ActionType;
 	State->ActionDuration = (ActionType == TEXT("attack")) ? 0.48f : 0.60f;
@@ -656,6 +760,8 @@ void AIWSceneBuilderActor::ClearScene()
 	EntityMoveTargets.Empty();
 	EntityAnimStates.Empty();
 	FlickerLights.Empty();
+	FloatingTexts.Empty();
+	ActiveVfxItems.Empty();
 	OverheadLabels.Empty();
 	HoverTileComp->SetVisibility(false);
 	SelectionRingComp->SetVisibility(false);
@@ -967,6 +1073,43 @@ void AIWSceneBuilderActor::SpawnInteractables(const FIWSceneBlueprint& Blueprint
 	}
 }
 
+FLinearColor AIWSceneBuilderActor::ResolveSurfaceColor(const FString& SurfaceType, bool& bOutEmitLight)
+{
+	const FString T = SurfaceType.ToLower();
+	bOutEmitLight = false;
+	if (T.Contains(TEXT("fire")) || T.Contains(TEXT("lava")) || T.Contains(TEXT("ember")))
+	{
+		bOutEmitLight = true;
+		return FLinearColor(1.0f, 0.32f, 0.06f, 1.0f);
+	}
+	if (T.Contains(TEXT("poison")) || T.Contains(TEXT("acid")) || T.Contains(TEXT("bile")))
+	{
+		return FLinearColor(0.35f, 0.92f, 0.16f, 1.0f);
+	}
+	if (T.Contains(TEXT("ice")) || T.Contains(TEXT("frost")))
+	{
+		return FLinearColor(0.45f, 0.85f, 1.0f, 1.0f);
+	}
+	if (T.Contains(TEXT("water")) || T.Contains(TEXT("electri")))
+	{
+		return FLinearColor(0.18f, 0.56f, 0.98f, 1.0f);
+	}
+	if (T.Contains(TEXT("blood")))
+	{
+		return FLinearColor(0.62f, 0.04f, 0.05f, 1.0f);
+	}
+	if (T.Contains(TEXT("oil")) || T.Contains(TEXT("grease")))
+	{
+		return FLinearColor(0.32f, 0.22f, 0.08f, 1.0f);
+	}
+	if (T.Contains(TEXT("arcane")) || T.Contains(TEXT("void")) || T.Contains(TEXT("rift")))
+	{
+		bOutEmitLight = true;
+		return FLinearColor(0.65f, 0.28f, 1.0f, 1.0f);
+	}
+	return FLinearColor(0.95f, 0.78f, 0.25f, 1.0f);
+}
+
 void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 {
 	for (const FIWSurfaceTile& Surf : Blueprint.Surfaces)
@@ -996,15 +1139,49 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 
 		if (!bSpawnedVfx && FallbackCubeMesh)
 		{
+			bool bEmitLight = false;
+			const FLinearColor SurfColor = ResolveSurfaceColor(Surf.Type, bEmitLight);
 			UStaticMeshComponent* TileMarker = NewObject<UStaticMeshComponent>(this);
 			TileMarker->SetStaticMesh(FallbackCubeMesh);
-			if (DefaultHoverGlowMaterial) TileMarker->SetMaterial(0, DefaultHoverGlowMaterial);
+			UMaterialInterface* BaseVfxMat = DynamicVfxMaterial ? DynamicVfxMaterial : DefaultHoverGlowMaterial;
+			if (BaseVfxMat)
+			{
+				if (UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseVfxMat, TileMarker))
+				{
+					DynMat->SetVectorParameterValue(TEXT("TintColor"), SurfColor);
+					DynMat->SetScalarParameterValue(TEXT("EmissiveStrength"), bEmitLight ? 3.2f : 1.3f);
+					TileMarker->SetMaterial(0, DynMat);
+				}
+				else
+				{
+					TileMarker->SetMaterial(0, BaseVfxMat);
+				}
+			}
 			TileMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			TileMarker->SetupAttachment(SceneRoot);
 			TileMarker->RegisterComponent();
 			TileMarker->SetRelativeLocation(LocalPos);
 			TileMarker->SetRelativeScale3D(FVector(1.38f, 1.38f, 0.03f));
 			SpawnedComponents.Add(TileMarker);
+
+			if (bEmitLight && FlickerLights.Num() < 16)
+			{
+				UPointLightComponent* SurfLight = NewObject<UPointLightComponent>(this);
+				SurfLight->SetMobility(EComponentMobility::Movable);
+				SurfLight->SetupAttachment(SceneRoot);
+				SurfLight->RegisterComponent();
+				SurfLight->SetRelativeLocation(LocalPos + FVector(0.0f, 0.0f, 55.0f));
+				SurfLight->SetLightColor(SurfColor);
+				SurfLight->SetIntensityUnits(ELightUnits::Lumens);
+				SurfLight->SetIntensity(850.0f);
+				SurfLight->SetAttenuationRadius(360.0f);
+				SpawnedComponents.Add(SurfLight);
+				FIWFlickerLight FL;
+				FL.LightComp = SurfLight;
+				FL.BaseIntensity = 850.0f;
+				FL.Phase = static_cast<float>((Surf.X * 19 + Surf.Z * 37) % 628) * 0.01f;
+				FlickerLights.Add(FL);
+			}
 		}
 	}
 }
@@ -1440,11 +1617,31 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 					State->LabelComp->SetVisibility(false);
 				}
 			}
-			if (PrevEnt && NewEnt.Hp < PrevEnt->Hp)
+			if (PrevEnt && NewEnt.Hp != PrevEnt->Hp)
 			{
-				if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
+				if (USceneComponent** RootPtr = EntityRoots.Find(NewEnt.Id))
 				{
-					State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
+					if (IsValid(*RootPtr))
+					{
+						const FVector SpawnLoc = (*RootPtr)->GetRelativeLocation() + FVector(0.0f, 0.0f, 210.0f);
+						if (NewEnt.Hp < PrevEnt->Hp)
+						{
+							const int32 Delta = PrevEnt->Hp - NewEnt.Hp;
+							const FString Txt = (NewEnt.Hp <= 0)
+								? FString::Printf(TEXT("-%d FALLEN!"), Delta)
+								: FString::Printf(TEXT("-%d"), Delta);
+							SpawnFloatingCombatText(SpawnLoc, Txt, FColor(248, 72, 68));
+							if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
+							{
+								State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
+							}
+						}
+						else if (NewEnt.Hp > PrevEnt->Hp)
+						{
+							const int32 HealDelta = NewEnt.Hp - PrevEnt->Hp;
+							SpawnFloatingCombatText(SpawnLoc, FString::Printf(TEXT("+%d"), HealDelta), FColor(92, 238, 138));
+						}
+					}
 				}
 			}
 		}
@@ -1452,6 +1649,174 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 
 	CachedEntities = Entities;
 	UpdateSelectionRing(ActiveSelectedHeroId);
+}
+
+void AIWSceneBuilderActor::SpawnFloatingCombatText(const FVector& WorldPos, const FString& Text, const FColor& Color)
+{
+	UTextRenderComponent* TextComp = NewObject<UTextRenderComponent>(this);
+	TextComp->SetupAttachment(SceneRoot);
+	TextComp->RegisterComponent();
+	TextComp->SetRelativeLocation(WorldPos);
+	TextComp->SetHorizontalAlignment(EHTA_Center);
+	TextComp->SetVerticalAlignment(EVRTA_TextCenter);
+	TextComp->SetWorldSize(32.0f);
+	TextComp->SetText(FText::FromString(Text));
+	TextComp->SetTextRenderColor(Color);
+	SpawnedComponents.Add(TextComp);
+
+	FIWFloatingText FT;
+	FT.TextComp = TextComp;
+	FT.StartLoc = WorldPos;
+	FT.Elapsed = 0.0f;
+	FT.Lifetime = 1.4f;
+	FloatingTexts.Add(FT);
+}
+
+void AIWSceneBuilderActor::SpawnImpactBurstAt(const FVector& EndLoc, const FLinearColor& Color, float Duration)
+{
+	UStaticMesh* BurstMesh = FallbackSphereMesh ? FallbackSphereMesh : FallbackCubeMesh;
+	UMaterialInterface* BaseMat = DynamicVfxMaterial ? DynamicVfxMaterial : DefaultHoverGlowMaterial;
+	if (!BurstMesh) return;
+
+	UStaticMeshComponent* BurstComp = NewObject<UStaticMeshComponent>(this);
+	BurstComp->SetStaticMesh(BurstMesh);
+	BurstComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BurstComp->SetCastShadow(false);
+	BurstComp->SetupAttachment(SceneRoot);
+	BurstComp->RegisterComponent();
+	BurstComp->SetRelativeLocation(EndLoc);
+	BurstComp->SetRelativeScale3D(FVector(0.45f, 0.45f, 0.22f));
+	if (BaseMat)
+	{
+		if (UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, BurstComp))
+		{
+			DynMat->SetVectorParameterValue(TEXT("TintColor"), Color);
+			DynMat->SetScalarParameterValue(TEXT("EmissiveStrength"), 5.5f);
+			BurstComp->SetMaterial(0, DynMat);
+		}
+		else
+		{
+			BurstComp->SetMaterial(0, BaseMat);
+		}
+	}
+	SpawnedComponents.Add(BurstComp);
+
+	UPointLightComponent* BurstLight = NewObject<UPointLightComponent>(this);
+	BurstLight->SetMobility(EComponentMobility::Movable);
+	BurstLight->SetupAttachment(SceneRoot);
+	BurstLight->RegisterComponent();
+	BurstLight->SetRelativeLocation(EndLoc + FVector(0.0f, 0.0f, 60.0f));
+	BurstLight->SetLightColor(Color);
+	BurstLight->SetIntensityUnits(ELightUnits::Lumens);
+	BurstLight->SetIntensity(3200.0f);
+	BurstLight->SetAttenuationRadius(520.0f);
+	SpawnedComponents.Add(BurstLight);
+
+	FIWActionVfxItem Item;
+	Item.MeshComp = BurstComp;
+	Item.LightComp = BurstLight;
+	Item.StartLoc = EndLoc;
+	Item.EndLoc = EndLoc;
+	Item.Elapsed = 0.0f;
+	Item.Duration = Duration;
+	Item.bIsImpactBurst = true;
+	Item.Color = Color;
+	ActiveVfxItems.Add(Item);
+}
+
+void AIWSceneBuilderActor::SpawnActionVfx(const FString& EntityId, const FString& ActionType, int32 TargetX, int32 TargetZ)
+{
+	USceneComponent** RootPtr = EntityRoots.Find(EntityId);
+	if (!RootPtr || !IsValid(*RootPtr)) return;
+
+	const FVector CasterLoc = (*RootPtr)->GetRelativeLocation() + FVector(0.0f, 0.0f, 115.0f);
+	int32 AimX = TargetX;
+	int32 AimZ = TargetZ;
+	for (const FIWEntity& Ent : CachedEntities)
+	{
+		if (Ent.Id == EntityId && AimX == Ent.X && AimZ == Ent.Z)
+		{
+			int32 BestDist = MAX_int32;
+			for (const FIWEntity& Cand : CachedEntities)
+			{
+				if (Cand.Faction == TEXT("enemy") && Cand.Hp > 0)
+				{
+					const int32 D = FMath::Max(FMath::Abs(Cand.X - Ent.X), FMath::Abs(Cand.Z - Ent.Z));
+					if (D < BestDist)
+					{
+						BestDist = D;
+						AimX = Cand.X;
+						AimZ = Cand.Z;
+					}
+				}
+			}
+			break;
+		}
+	}
+	const int32 TargetElev = GetElevationAt(CachedBlueprint, AimX, AimZ);
+	FVector TargetLoc = CellToWorld(static_cast<float>(AimX), static_cast<float>(AimZ), static_cast<float>(TargetElev)) + FVector(0.0f, 0.0f, 95.0f);
+	if (CasterLoc.Equals(TargetLoc, 35.0f))
+	{
+		TargetLoc = CasterLoc + (*RootPtr)->GetRelativeRotation().Vector() * 240.0f;
+	}
+	const FString Lower = ActionType.ToLower();
+
+	if (Lower.Contains(TEXT("cast")) || Lower.Contains(TEXT("spell")))
+	{
+		const FLinearColor ArcaneColor(0.55f, 0.34f, 1.0f, 1.0f);
+		UStaticMesh* OrbMesh = FallbackSphereMesh ? FallbackSphereMesh : FallbackCylinderMesh;
+		UMaterialInterface* BaseMat = DynamicVfxMaterial ? DynamicVfxMaterial : DefaultHoverGlowMaterial;
+		if (!OrbMesh) return;
+
+		UStaticMeshComponent* BoltComp = NewObject<UStaticMeshComponent>(this);
+		BoltComp->SetStaticMesh(OrbMesh);
+		BoltComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		BoltComp->SetCastShadow(false);
+		BoltComp->SetupAttachment(SceneRoot);
+		BoltComp->RegisterComponent();
+		BoltComp->SetRelativeLocation(CasterLoc);
+		BoltComp->SetRelativeScale3D(FVector(0.26f));
+		if (BaseMat)
+		{
+			if (UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, BoltComp))
+			{
+				DynMat->SetVectorParameterValue(TEXT("TintColor"), ArcaneColor);
+				DynMat->SetScalarParameterValue(TEXT("EmissiveStrength"), 5.5f);
+				BoltComp->SetMaterial(0, DynMat);
+			}
+			else
+			{
+				BoltComp->SetMaterial(0, BaseMat);
+			}
+		}
+		SpawnedComponents.Add(BoltComp);
+
+		UPointLightComponent* BoltLight = NewObject<UPointLightComponent>(this);
+		BoltLight->SetMobility(EComponentMobility::Movable);
+		BoltLight->SetupAttachment(SceneRoot);
+		BoltLight->RegisterComponent();
+		BoltLight->SetRelativeLocation(CasterLoc);
+		BoltLight->SetLightColor(ArcaneColor);
+		BoltLight->SetIntensityUnits(ELightUnits::Lumens);
+		BoltLight->SetIntensity(2600.0f);
+		BoltLight->SetAttenuationRadius(450.0f);
+		SpawnedComponents.Add(BoltLight);
+
+		FIWActionVfxItem BoltItem;
+		BoltItem.MeshComp = BoltComp;
+		BoltItem.LightComp = BoltLight;
+		BoltItem.StartLoc = CasterLoc;
+		BoltItem.EndLoc = TargetLoc;
+		BoltItem.Elapsed = 0.0f;
+		BoltItem.Duration = 0.38f;
+		BoltItem.bIsImpactBurst = false;
+		BoltItem.Color = ArcaneColor;
+		ActiveVfxItems.Add(BoltItem);
+	}
+	else if (Lower.Contains(TEXT("attack")) || Lower.Contains(TEXT("bow")))
+	{
+		SpawnImpactBurstAt(TargetLoc, FLinearColor(1.0f, 0.42f, 0.16f, 1.0f), 0.30f);
+	}
 }
 
 void AIWSceneBuilderActor::UpdateHoverTile(int32 CellX, int32 CellZ, bool bVisible)

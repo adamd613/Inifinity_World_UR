@@ -197,6 +197,33 @@ struct INFINITYWORLDUE_API FIWEntity
 	int32 Level = 1;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Xp = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Might = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Agility = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Resilience = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Intellect = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Awareness = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Presence = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TArray<FString> Conditions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TArray<FString> Abilities;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
 	FString Color = TEXT("#d4af37");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
@@ -324,6 +351,114 @@ struct INFINITYWORLDUE_API FIWHeroCreationSpec
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
 	FString PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase, carrying the scent of ancient incense and dust.");
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	int32 Quantity = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Kind = TEXT("misc");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Rarity = TEXT("common");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Description;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWQuest
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Status = TEXT("active");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Note;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Category = TEXT("main");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	TArray<FString> Objectives;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCombatState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bActive = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 Round = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 TurnIndex = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	TArray<FString> Order;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bActionAvailable = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bBonusAvailable = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 MovementLeft = 0;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWRollRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	FString Kind = TEXT("check");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	FString Label;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	FString ActorName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	int32 DieResult = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	int32 Sides = 20;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	int32 Modifier = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	int32 Total = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	int32 DC = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	bool bHasDC = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	bool bSuccess = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Dice")
+	bool bCritical = false;
 };
 
 // ───────────────────────────────────────────────────────────────────────────

@@ -69,4 +69,7 @@ private:
 
 	UFUNCTION()
 	void HandleHealthChecked(bool bOk, const FString& RawResponse);
+
+	UFUNCTION()
+	void HandleDiceRollReceived(const FIWRollRecord& Roll);
 };

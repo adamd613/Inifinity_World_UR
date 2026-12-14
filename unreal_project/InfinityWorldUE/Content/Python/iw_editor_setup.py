@@ -336,6 +336,47 @@ def _create_simple_material(name: str, base_rgb, roughness: float, metallic: flo
         return None
 
 
+def _create_dynamic_vfx_material(name: str = "M_IWDynamicVfx"):
+    mat_path = f"/Game/InfinityWorld/Materials/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        unreal.EditorAssetLibrary.delete_asset(mat_path)
+    try:
+        factory = unreal.MaterialFactoryNew()
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, "/Game/InfinityWorld/Materials", unreal.Material, factory
+        )
+        if not mat:
+            return None
+        mel = unreal.MaterialEditingLibrary
+        tint_param = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -460, -140)
+        strength_param = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -460, 80)
+        rough_const = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 200)
+        mul_node = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, 20)
+
+        if tint_param:
+            tint_param.set_editor_property("parameter_name", "TintColor")
+            tint_param.set_editor_property("default_value", unreal.LinearColor(1.0, 0.72, 0.22, 1.0))
+            mel.connect_material_property(tint_param, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        if strength_param:
+            strength_param.set_editor_property("parameter_name", "EmissiveStrength")
+            strength_param.set_editor_property("default_value", 2.5)
+        if rough_const:
+            rough_const.set_editor_property("r", 0.25)
+            mel.connect_material_property(rough_const, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        if tint_param and strength_param and mul_node:
+            mel.connect_material_expressions(tint_param, "", mul_node, "A")
+            mel.connect_material_expressions(strength_param, "", mul_node, "B")
+            mel.connect_material_property(mul_node, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_asset(mat_path, only_if_is_dirty=False)
+        unreal.log(f"[InfinityWorld] Compiled parameterized VFX material {name}")
+        return mat
+    except Exception as exc:
+        unreal.log_warning(f"[InfinityWorld] Could not create {name}: {exc}")
+        return None
+
+
 def _create_pbr_textured_material(
     mat_name: str,
     biome_folder: str,
@@ -478,6 +519,7 @@ def _get_or_create_dark_stone_material():
         metallic=0.10,
         emissive_rgb=(1.4, 1.05, 0.25),
     )
+    _create_dynamic_vfx_material("M_IWDynamicVfx")
     return _create_pbr_textured_material(
         "M_DarkArenaStone",
         "crypt_floor",
