@@ -180,6 +180,8 @@ public:
 	bool FindInteractableAtCell(int32 CellX, int32 CellZ, FIWInteractable& OutInteractable) const;
 	bool FindExitAtCell(int32 CellX, int32 CellZ, FIWExit& OutExit) const;
 
+	void RunAnimationUprightAudit(int32& OutTotalChecked, int32& OutUprightCount, float& OutMaxAttachmentDimCm) const;
+
 protected:
 	virtual void BeginPlay() override;
 

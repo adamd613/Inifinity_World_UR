@@ -81,6 +81,9 @@ public:
 	int32 PartyGold = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	int32 PartyInspiration = 1;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
 	TArray<FIWItem> PartyInventory;
 
 	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
@@ -208,6 +211,27 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void ShortRestParty();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void LongRestParty();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void TravelToWaypoint(const FString& Theme, const FString& Name, const FString& Description);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void ArchitectCustomRealm(const FString& PromptText);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void GoToCampSanctuary(bool bFleeCombat = false);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void RollSkillCheck(const FString& SkillName, const FString& ActionTemplate);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void UseInventoryItem(const FString& ItemName);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void TriggerLevelUp(const FString& HeroId);
 
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void EndCombatTurn();

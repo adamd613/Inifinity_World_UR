@@ -65,6 +65,7 @@ void FIWCharacterAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delta
 	{
 		return;
 	}
+	bCurrentDowned = IWInst->bDowned;
 
 	if (IWInst->bPendingClipReset)
 	{
@@ -233,6 +234,15 @@ bool FIWCharacterAnimProxy::Evaluate(FPoseContext& Output)
 		const float Alpha = FMath::Clamp(BlendElapsed / BlendDuration, 0.0f, 1.0f);
 		const float SmoothAlpha = FMath::SmoothStep(0.0f, 1.0f, Alpha);
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(CurrentPoseData, PrevPoseData, SmoothAlpha);
+	}
+
+	// Defense-in-depth: living characters/creatures never tip over on Root bone
+	if (!bCurrentDowned && Output.Pose.GetNumBones() > 0)
+	{
+		const FCompactPoseBoneIndex RootIdx(0);
+		const FTransform RefRoot = Output.Pose.GetRefPose(RootIdx);
+		FTransform& RootXf = Output.Pose[RootIdx];
+		RootXf.SetRotation(RefRoot.GetRotation());
 	}
 
 	return true;

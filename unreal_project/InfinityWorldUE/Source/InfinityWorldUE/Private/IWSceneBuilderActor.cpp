@@ -2245,3 +2245,94 @@ bool AIWSceneBuilderActor::FindExitAtCell(int32 CellX, int32 CellZ, FIWExit& Out
 	}
 	return false;
 }
+
+void AIWSceneBuilderActor::RunAnimationUprightAudit(int32& OutTotalChecked, int32& OutUprightCount, float& OutMaxAttachmentDimCm) const
+{
+	OutTotalChecked = 0;
+	OutUprightCount = 0;
+	OutMaxAttachmentDimCm = 0.0f;
+
+	TSet<USceneComponent*> DownedRoots;
+	for (const FIWEntity& Ent : CachedEntities)
+	{
+		if (Ent.Hp <= 0)
+		{
+			if (USceneComponent* const* RootPtr = EntityRoots.Find(Ent.Id))
+			{
+				if (*RootPtr) DownedRoots.Add(*RootPtr);
+			}
+		}
+	}
+
+	TArray<USkeletalMeshComponent*> SkelComps;
+	GetComponents<USkeletalMeshComponent>(SkelComps);
+	for (USkeletalMeshComponent* Skel : SkelComps)
+	{
+		if (!Skel || !Skel->IsVisible() || !Skel->GetSkeletalMeshAsset())
+		{
+			continue;
+		}
+		if (DownedRoots.Contains(Skel) || DownedRoots.Contains(Skel->GetAttachParent()))
+		{
+			continue;
+		}
+
+		FName HeadBone = NAME_None;
+		if (Skel->GetBoneIndex(TEXT("Head")) != INDEX_NONE) HeadBone = TEXT("Head");
+		else if (Skel->GetBoneIndex(TEXT("Neck")) != INDEX_NONE) HeadBone = TEXT("Neck");
+		else if (Skel->GetBoneIndex(TEXT("Spine2")) != INDEX_NONE) HeadBone = TEXT("Spine2");
+
+		const FVector RootPos = (Skel->GetBoneIndex(TEXT("Root")) != INDEX_NONE)
+			? Skel->GetBoneLocation(TEXT("Root"), EBoneSpaces::WorldSpace)
+			: Skel->GetComponentLocation();
+
+		float DeltaZ = Skel->Bounds.BoxExtent.Z * 2.0f;
+		bool bUpright = false;
+		if (HeadBone != NAME_None)
+		{
+			const FVector HeadPos = Skel->GetBoneLocation(HeadBone, EBoneSpaces::WorldSpace);
+			DeltaZ = HeadPos.Z - RootPos.Z;
+			bUpright = (DeltaZ > 45.0f);
+		}
+		else
+		{
+			bUpright = (Skel->Bounds.BoxExtent.Z >= 35.0f && Skel->Bounds.BoxExtent.Z >= Skel->Bounds.BoxExtent.X * 0.55f);
+		}
+
+		++OutTotalChecked;
+		if (bUpright)
+		{
+			++OutUprightCount;
+		}
+
+		UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SKEL %s DeltaZ=%.1f Bounds=(%.1f,%.1f,%.1f) Upright=%d"),
+			*Skel->GetSkeletalMeshAsset()->GetName(),
+			DeltaZ,
+			Skel->Bounds.BoxExtent.X,
+			Skel->Bounds.BoxExtent.Y,
+			Skel->Bounds.BoxExtent.Z,
+			bUpright ? 1 : 0);
+	}
+
+	TArray<UStaticMeshComponent*> StaticComps;
+	GetComponents<UStaticMeshComponent>(StaticComps);
+	for (UStaticMeshComponent* StaticComp : StaticComps)
+	{
+		if (!StaticComp || !StaticComp->IsVisible()) continue;
+		if (Cast<USkeletalMeshComponent>(StaticComp->GetAttachParent()))
+		{
+			const float MaxDim = StaticComp->Bounds.BoxExtent.GetMax() * 2.0f;
+			OutMaxAttachmentDimCm = FMath::Max(OutMaxAttachmentDimCm, MaxDim);
+			if (MaxDim > 260.0f)
+			{
+				UE_LOG(LogInfinityWorld, Warning, TEXT("[IWAutoTest] OVERSIZE_ATTACH %s DimCm=%.1f"), *StaticComp->GetName(), MaxDim);
+			}
+		}
+	}
+
+	UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] AUDIT Checked=%d Upright=%d Fallen=%d MaxAttachDimCm=%.1f"),
+		OutTotalChecked,
+		OutUprightCount,
+		OutTotalChecked - OutUprightCount,
+		OutMaxAttachmentDimCm);
+}

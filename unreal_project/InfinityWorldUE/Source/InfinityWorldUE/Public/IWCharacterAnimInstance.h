@@ -55,6 +55,7 @@ struct INFINITYWORLDUE_API FIWCharacterAnimProxy : public FAnimInstanceProxy
 	float BlendElapsed = 0.25f;
 	float BlendDuration = 0.20f;
 	bool bOneShotActive = false;
+	bool bCurrentDowned = false;
 
 	void BeginCrossfade(UAnimSequence* NextSeq, bool bLoop, float PlayRate, float InBlendDuration, float InitialTime = 0.0f);
 };

@@ -1462,6 +1462,27 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
 						SNew(SButton)
+						.ButtonStyle(&PillNormalButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("World Map")))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.85f, 0.98f, 1.0f)))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					[
+						SAssignNew(TopCampBtn, SButton)
+						.ButtonStyle(&PillNormalButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnOpenCampClicked)
+						[
+							SAssignNew(TopCampBtnText, STextBlock)
+							.Text(FText::FromString(TEXT("Camp")))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.72f, 0.40f, 1.0f)))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					[
+						SNew(SButton)
 						.ButtonStyle(&PrimaryGoldButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenCreatorClicked)
 						[
@@ -1477,6 +1498,16 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("Reset Crypt")))
 							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnBackToMainMenuClicked)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Main Menu")))
+							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(MutedText))
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
@@ -1586,12 +1617,35 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.Padding(FMargin(10.0f, 10.0f))
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 							[
 								SNew(STextBlock)
 								.Text(FText::FromString(TEXT("PARTY & THREATS")))
 								.Font(MakeHudFont(true, 10))
 								.ColorAndOpacity(FSlateColor(GoldText))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SAssignNew(PartyResourceHeaderText, STextBlock)
+									.Text(FText::FromString(TEXT("0 gp  ·  ★ 0 Insp")))
+									.Font(MakeHudFont(true, 9))
+									.ColorAndOpacity(FSlateColor(IvoryText))
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnLongRestClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Long Rest")))
+										.Font(MakeHudFont(true, 8))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.65f, 0.88f, 0.98f, 1.0f)))
+									]
+								]
 							]
 							+ SVerticalBox::Slot().FillHeight(1.0f)
 							[
@@ -1665,12 +1719,131 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 				.Padding(FMargin(12.0f, 8.0f))
 				[
 					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 10.0f, 0.0f))
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("CHRONICLE")))
+							.Font(MakeHudFont(true, 9))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+						[
+							SAssignNew(LogFilterAllBtn, SButton)
+							.ButtonStyle(&PillSelectedButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("all")))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("All"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+						[
+							SAssignNew(LogFilterStoryBtn, SButton)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("story")))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("Story"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 12.0f, 0.0f))
+						[
+							SAssignNew(LogFilterCombatBtn, SButton)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("combat")))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("Combat"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+							]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+						[
+							SAssignNew(ActionEconomyBarText, STextBlock)
+							.Text(FText::FromString(TEXT("EXPLORATION · Free Movement")))
+							.Font(MakeHudFont(true, 9))
+							.ColorAndOpacity(FSlateColor(MutedText))
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+						[
+							SAssignNew(FleeCombatBtn, SButton)
+							.Visibility(EVisibility::Collapsed)
+							.ButtonStyle(&GhostButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnFleeCombatClicked)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("Flee Combat"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.96f, 0.56f, 0.48f, 1.0f)))
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+						[
+							SAssignNew(SkillsToggleBtn, SButton)
+							.ButtonStyle(&PillNormalButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnToggleSkillsDrawerClicked)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("Skills (d20)"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+							]
+						]
+					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SBox)
-						.HeightOverride(76.0f)
+						.HeightOverride(114.0f)
 						[
 							SAssignNew(LogScrollBox, SScrollBox)
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 4.0f))
+					[
+						SAssignNew(SkillsDrawerRoot, SBorder)
+						.Visibility(EVisibility::Collapsed)
+						.BorderImage(CardNormalBrush.Get())
+						.Padding(FMargin(8.0f, 6.0f))
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+								[
+									SNew(STextBlock).Text(FText::FromString(TEXT("D20 SKILL CHECKS")))
+									.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("all")))
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("All (17)"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("social")))
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Social"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("exploration")))
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Explore"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("physical")))
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Physical"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnSetSkillCategory, FString(TEXT("knowledge")))
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Lore"))).Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SBox).MaxDesiredHeight(112.0f)
+								[
+									SNew(SScrollBox)
+									+ SScrollBox::Slot()
+									[
+										SAssignNew(SkillsDrawerListBox, SVerticalBox)
+									]
+								]
+							]
 						]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 5.0f, 0.0f, 3.0f))
@@ -1795,6 +1968,157 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 				]
 			]
 		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 5: WORLD MAP & REALM ARCHITECT MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(WorldMapRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(760.0f).HeightOverride(560.0f)
+				[
+					SNew(SBorder).BorderImage(LandingCardBrush.Get()).Padding(FMargin(24.0f, 20.0f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("REALM ATLAS & FAST TRAVEL")))
+								.Font(MakeTitleFont(18, true))
+								.ColorAndOpacity(FSlateColor(GoldText))
+							]
+							+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnOpenCampClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Visit Camp"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.72f, 0.40f, 1.0f))) ]
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCloseSubModalClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Close"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						[
+							SNew(SBorder).BorderImage(CardSelectedBrush.Get()).Padding(FMargin(10.0f, 8.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("ARCHITECT ANY REALM — Imagine any plane, city, dungeon, or cosmos for the AI DM to conjure")))
+									.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText)).AutoWrapText(true)
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+									[
+										SAssignNew(WorldMapCustomRealmInput, SEditableTextBox)
+										.Style(&DarkInputStyle)
+										.HintText(FText::FromString(TEXT("e.g. A sunken clockwork cathedral beneath a bioluminescent ocean...")))
+									]
+									+ SHorizontalBox::Slot().AutoWidth()
+									[
+										SNew(SButton).ButtonStyle(&PrimaryGoldButtonStyle).OnClicked(this, &SIWGameHudWidget::OnArchitectRealmClicked)
+										[ SNew(STextBlock).Text(FText::FromString(TEXT("Conjure Realm"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f))) ]
+									]
+								]
+							]
+						]
+						+ SVerticalBox::Slot().FillHeight(1.0f)
+						[
+							SNew(SScrollBox)
+							+ SScrollBox::Slot()
+							[
+								SAssignNew(WorldMapListBox, SVerticalBox)
+							]
+						]
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// MODE 6: CAMP SANCTUARY MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(CampSanctuaryRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(560.0f)
+				[
+					SNew(SBorder).BorderImage(LandingCardBrush.Get()).Padding(FMargin(26.0f, 22.0f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("TRAVELER'S CAMP SANCTUARY")))
+							.Font(MakeTitleFont(18, true))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
+						[
+							SAssignNew(CampStatusText, STextBlock)
+							.Text(FText::FromString(TEXT("Rest by the firelight to mend wounds, renew abilities, and share counsel with your companions.")))
+							.Font(MakeHudFont(false, 10))
+							.ColorAndOpacity(FSlateColor(IvoryText))
+							.AutoWrapText(true)
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCampRestClicked, false)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Short Rest (+25% HP)"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.60f, 0.90f, 0.68f, 1.0f))) ]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(6.0f, 0.0f, 0.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&PrimaryGoldButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCampRestClicked, true)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Long Rest (Full HP + Cure)"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f))) ]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
+						[
+							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCampBanterClicked)
+							[ SNew(STextBlock).Text(FText::FromString(TEXT("Speak with Companions Around the Fire"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ]
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnReturnToAdventureClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Return to Adventure"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Open World Map"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.85f, 0.98f, 1.0f))) ]
+							]
+						]
+					]
+				]
+			]
+		]
 	];
 
 	RefreshCreatorVisuals();
@@ -1876,9 +2200,18 @@ void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 	{
 		ApiKeyRoot->SetVisibility(NewMode == EIWHudMode::ApiKeySetup ? EVisibility::Visible : EVisibility::Collapsed);
 	}
+	if (WorldMapRoot.IsValid())
+	{
+		WorldMapRoot->SetVisibility(NewMode == EIWHudMode::WorldMap ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (CampSanctuaryRoot.IsValid())
+	{
+		CampSanctuaryRoot->SetVisibility(NewMode == EIWHudMode::CampSanctuary ? EVisibility::Visible : EVisibility::Collapsed);
+	}
 	if (PlayingRoot.IsValid())
 	{
-		PlayingRoot->SetVisibility(NewMode == EIWHudMode::Playing ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+		const bool bShowPlaying = (NewMode == EIWHudMode::Playing || NewMode == EIWHudMode::WorldMap || NewMode == EIWHudMode::CampSanctuary);
+		PlayingRoot->SetVisibility(bShowPlaying ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
 	}
 
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
@@ -1889,7 +2222,8 @@ void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 			{
 				if (AIWTacticalCameraPawn* Cam = *It)
 				{
-					Cam->SetAutoOrbitDiorama(NewMode != EIWHudMode::Playing);
+					const bool bPlayLayer = (NewMode == EIWHudMode::Playing || NewMode == EIWHudMode::WorldMap || NewMode == EIWHudMode::CampSanctuary);
+					Cam->SetAutoOrbitDiorama(!bPlayLayer);
 					break;
 				}
 			}
@@ -1917,6 +2251,14 @@ void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 	else if (NewMode == EIWHudMode::SavedGames)
 	{
 		RebuildSavedGamesContents();
+	}
+	else if (NewMode == EIWHudMode::WorldMap)
+	{
+		RebuildWorldMapContents();
+	}
+	else if (NewMode == EIWHudMode::CampSanctuary)
+	{
+		RebuildCampContents();
 	}
 }
 
@@ -2006,6 +2348,39 @@ void SIWGameHudWidget::RefreshAll()
 
 	RefreshInitiativeBar();
 	RefreshDrawerContents();
+	if (bSkillsDrawerOpen)
+	{
+		RebuildSkillsDrawer();
+	}
+
+	if (PartyResourceHeaderText.IsValid())
+	{
+		PartyResourceHeaderText->SetText(FText::FromString(FString::Printf(TEXT("%d gp  ·  ★ %d Insp"), Bridge->PartyGold, Bridge->PartyInspiration)));
+	}
+	if (TopCampBtnText.IsValid())
+	{
+		TopCampBtnText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Flee Combat") : TEXT("Camp")));
+	}
+	if (FleeCombatBtn.IsValid())
+	{
+		FleeCombatBtn->SetVisibility(Bridge->CurrentCombat.bActive ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (ActionEconomyBarText.IsValid())
+	{
+		if (Bridge->CurrentCombat.bActive)
+		{
+			ActionEconomyBarText->SetText(FText::FromString(FString::Printf(
+				TEXT("ROUND %d  ·  %s  ·  %s  ·  Move %dft"),
+				FMath::Max(1, Bridge->CurrentCombat.Round),
+				Bridge->CurrentCombat.bActionAvailable ? TEXT("Action Ready") : TEXT("Action Used"),
+				Bridge->CurrentCombat.bBonusAvailable ? TEXT("Bonus Ready") : TEXT("Bonus Used"),
+				FMath::Max(0, Bridge->CurrentCombat.MovementLeft * 5))));
+		}
+		else
+		{
+			ActionEconomyBarText->SetText(FText::FromString(TEXT("EXPLORATION  ·  Free Movement  ·  Click tiles or enemies")));
+		}
+	}
 
 	if (PartyListBox.IsValid())
 	{
@@ -2027,7 +2402,9 @@ void SIWGameHudWidget::RefreshAll()
 
 			const FString RoleRaw = !Ent.Archetype.IsEmpty() ? Ent.Archetype : (!Ent.TemplateName.IsEmpty() ? Ent.TemplateName : Ent.Faction);
 			const FString RoleLabel = FormatDisplayLabel(RoleRaw);
-			const FString HpText = FString::Printf(TEXT("HP %d/%d  ·  (%d, %d)"), Ent.Hp, Ent.MaxHp, Ent.X, Ent.Z);
+			const FString CondLabel = Ent.Conditions.Num() > 0 ? FString::Printf(TEXT("  [%s]"), *FString::Join(Ent.Conditions, TEXT(", "))) : FString();
+			const FString HpText = FString::Printf(TEXT("Lv %d  HP %d/%d  ·  (%d, %d)%s"), FMath::Max(1, Ent.Level), Ent.Hp, Ent.MaxHp, Ent.X, Ent.Z, *CondLabel);
+			const bool bCanLevelUp = (Ent.Faction == TEXT("party") && Ent.Hp > 0 && Ent.Xp >= FMath::Max(1, Ent.Level) * 100);
 
 			TSharedPtr<FSlateBrush> Portrait = GetOrCreateBrushForEntity(Ent);
 			TSharedRef<SHorizontalBox> CardRow = SNew(SHorizontalBox);
@@ -2076,6 +2453,33 @@ void SIWGameHudWidget::RefreshAll()
 				]
 			];
 
+			TSharedRef<SVerticalBox> OuterCardBox = SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SButton)
+					.ButtonStyle(&CardButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnEntityCardClicked, Ent)
+					[
+						CardRow
+					]
+				];
+
+			if (bCanLevelUp)
+			{
+				OuterCardBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 4.0f, 0.0f, 0.0f))
+				[
+					SNew(SButton)
+					.ButtonStyle(&PrimaryGoldButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnLevelUpHeroClicked, Ent.Id)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(FString::Printf(TEXT("★ LEVEL UP TO LV %d!"), Ent.Level + 1)))
+						.Font(MakeHudFont(true, 9))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+					]
+				];
+			}
+
 			PartyListBox->AddSlot()
 				.AutoHeight()
 				.Padding(FMargin(0.0f, 3.0f))
@@ -2084,12 +2488,7 @@ void SIWGameHudWidget::RefreshAll()
 					.BorderImage(bSelected ? CardSelectedBrush.Get() : CardNormalBrush.Get())
 					.Padding(6.0f)
 					[
-						SNew(SButton)
-						.ButtonStyle(&CardButtonStyle)
-						.OnClicked(this, &SIWGameHudWidget::OnEntityCardClicked, Ent)
-						[
-							CardRow
-						]
+						OuterCardBox
 					]
 				];
 		}
@@ -2164,19 +2563,27 @@ void SIWGameHudWidget::RefreshAll()
 
 void SIWGameHudWidget::AppendLogEntry(const FString& Speaker, const FString& Message, const FLinearColor& Color)
 {
-	if (!LogScrollBox.IsValid()) return;
 	const FString Clean = UIWGameBridgeSubsystem::CleanDisplayMarkdown(Message);
-	const FString Formatted = FString::Printf(TEXT("[%s] %s"), *Speaker, *Clean);
-	LogScrollBox->AddSlot()
-		.Padding(FMargin(0.0f, 2.5f))
-		[
-			SNew(STextBlock)
-			.Text(FText::FromString(Formatted))
-			.Font(MakeHudFont(false, 10))
-			.AutoWrapText(true)
-			.ColorAndOpacity(FSlateColor(Color))
-		];
-	LogScrollBox->ScrollToEnd();
+	const FString Lower = Clean.ToLower();
+	const bool bIsCombat = Speaker.Equals(TEXT("Tactical"), ESearchCase::IgnoreCase)
+		|| Lower.Contains(TEXT("attack"))
+		|| Lower.Contains(TEXT("damage"))
+		|| Lower.Contains(TEXT("hit "))
+		|| Lower.Contains(TEXT("initiative"))
+		|| Lower.Contains(TEXT("slain"))
+		|| Lower.Contains(TEXT("defeated"));
+
+	FIWHudLogEntry Entry;
+	Entry.Speaker = Speaker;
+	Entry.Message = Clean;
+	Entry.Color = Color;
+	Entry.Category = bIsCombat ? TEXT("combat") : TEXT("story");
+	StoredLogEntries.Add(Entry);
+	if (StoredLogEntries.Num() > 120)
+	{
+		StoredLogEntries.RemoveAt(0, StoredLogEntries.Num() - 120);
+	}
+	RebuildLogScrollBox();
 }
 
 void SIWGameHudWidget::SetStatusBanner(const FString& StatusText)
@@ -3206,6 +3613,10 @@ FReply SIWGameHudWidget::OnCloseSubModalClicked()
 	{
 		PreviousModeBeforeCreator = EIWHudMode::Landing;
 	}
+	else if (PreviousModeBeforeCreator == EIWHudMode::WorldMap || PreviousModeBeforeCreator == EIWHudMode::CampSanctuary)
+	{
+		PreviousModeBeforeCreator = EIWHudMode::Playing;
+	}
 	SetHudMode(PreviousModeBeforeCreator);
 	return FReply::Handled();
 }
@@ -3811,6 +4222,30 @@ void SIWGameHudWidget::RefreshDrawerContents()
 		for (const FIWItem& Item : Bridge->PartyInventory)
 		{
 			const FLinearColor RarityCol = GetRarityColor(Item.Rarity);
+			const FString KindL = Item.Kind.ToLower();
+			const bool bUsable = (KindL == TEXT("consumable") || KindL == TEXT("potion") || KindL == TEXT("scroll") || KindL == TEXT("food"));
+
+			TSharedRef<SHorizontalBox> ItemHeaderRow = SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(FString::Printf(TEXT("%dx %s  [%s]"), FMath::Max(1, Item.Quantity), *Item.Name, *FormatDisplayLabel(Item.Kind))))
+					.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(RarityCol)).AutoWrapText(true)
+				];
+
+			if (bUsable)
+			{
+				ItemHeaderRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(6.0f, 0.0f, 0.0f, 0.0f))
+				[
+					SNew(SButton)
+					.ButtonStyle(&PillNormalButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnUseBagItemClicked, Item.Name)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Use"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(GoldText))
+					]
+				];
+			}
+
 			DrawerContentBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 2.5f))
 			[
 				SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(8.0f, 6.0f))
@@ -3818,9 +4253,7 @@ void SIWGameHudWidget::RefreshDrawerContents()
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SNew(STextBlock)
-						.Text(FText::FromString(FString::Printf(TEXT("%dx %s  [%s]"), FMath::Max(1, Item.Quantity), *Item.Name, *FormatDisplayLabel(Item.Kind))))
-						.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(RarityCol)).AutoWrapText(true)
+						ItemHeaderRow
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
@@ -4002,5 +4435,426 @@ FReply SIWGameHudWidget::OnClassAbilityClicked(FString AbilityName)
 		AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("%s prepares [%s]..."), *Bridge->GetSelectedHeroName(), *FormatDisplayLabel(AbilityName)), FLinearColor(0.94f, 0.80f, 0.42f, 1.0f));
 		Bridge->UseClassAbility(AbilityName);
 	}
+	return FReply::Handled();
+}
+
+void SIWGameHudWidget::RebuildLogScrollBox()
+{
+	if (LogFilterAllBtn.IsValid()) LogFilterAllBtn->SetButtonStyle(ActiveLogFilter == TEXT("all") ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+	if (LogFilterStoryBtn.IsValid()) LogFilterStoryBtn->SetButtonStyle(ActiveLogFilter == TEXT("story") ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+	if (LogFilterCombatBtn.IsValid()) LogFilterCombatBtn->SetButtonStyle(ActiveLogFilter == TEXT("combat") ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+
+	if (!LogScrollBox.IsValid()) return;
+	LogScrollBox->ClearChildren();
+
+	for (const FIWHudLogEntry& Entry : StoredLogEntries)
+	{
+		if (ActiveLogFilter != TEXT("all") && Entry.Category != ActiveLogFilter)
+		{
+			continue;
+		}
+		const FString Formatted = FString::Printf(TEXT("[%s] %s"), *Entry.Speaker, *Entry.Message);
+		LogScrollBox->AddSlot()
+			.Padding(FMargin(0.0f, 2.0f))
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Formatted))
+				.Font(MakeHudFont(false, 10))
+				.AutoWrapText(true)
+				.ColorAndOpacity(FSlateColor(Entry.Color))
+			];
+	}
+	LogScrollBox->ScrollToEnd();
+}
+
+int32 SIWGameHudWidget::GetSkillAttributeMod(const FIWEntity* Hero, const FString& SkillName)
+{
+	if (!Hero) return 0;
+	int32 Score = Hero->Awareness;
+	if (SkillName == TEXT("Athletics"))
+	{
+		Score = Hero->Might;
+	}
+	else if (SkillName == TEXT("Acrobatics") || SkillName == TEXT("Sleight of Hand") || SkillName == TEXT("Stealth"))
+	{
+		Score = Hero->Agility;
+	}
+	else if (SkillName == TEXT("Arcana") || SkillName == TEXT("History") || SkillName == TEXT("Investigation") || SkillName == TEXT("Nature") || SkillName == TEXT("Religion"))
+	{
+		Score = Hero->Intellect;
+	}
+	else if (SkillName == TEXT("Deception") || SkillName == TEXT("Intimidation") || SkillName == TEXT("Performance") || SkillName == TEXT("Persuasion"))
+	{
+		Score = Hero->Presence;
+	}
+	return FMath::FloorToInt(static_cast<float>(Score - 10) * 0.5f);
+}
+
+void SIWGameHudWidget::RebuildSkillsDrawer()
+{
+	if (!SkillsDrawerListBox.IsValid()) return;
+	SkillsDrawerListBox->ClearChildren();
+
+	struct FIWSkillDef
+	{
+		const TCHAR* Name;
+		const TCHAR* Category;
+		const TCHAR* Template;
+	};
+	static const FIWSkillDef GSkillsCatalog[17] = {
+		{ TEXT("Persuasion"), TEXT("social"), TEXT("Attempt a Persuasion check to diplomacy, reason, or negotiate.") },
+		{ TEXT("Deception"), TEXT("social"), TEXT("Attempt a Deception check to bluff, disguise intent, or mislead.") },
+		{ TEXT("Intimidation"), TEXT("social"), TEXT("Attempt an Intimidation check to coerce, threaten, or command.") },
+		{ TEXT("Insight"), TEXT("social"), TEXT("Read motives, body language, and truthfulness with Insight.") },
+		{ TEXT("Performance"), TEXT("social"), TEXT("Captivate or distract onlookers using Performance.") },
+		{ TEXT("Perception"), TEXT("exploration"), TEXT("Scan the surroundings closely for hidden threats, traps, or clues.") },
+		{ TEXT("Investigation"), TEXT("exploration"), TEXT("Examine physical evidence, mechanisms, or runes with Investigation.") },
+		{ TEXT("Stealth"), TEXT("exploration"), TEXT("Move silently and slip into shadows using Stealth.") },
+		{ TEXT("Sleight of Hand"), TEXT("exploration"), TEXT("Pick a lock, disarm a mechanism, or palm an item with Sleight of Hand.") },
+		{ TEXT("Survival"), TEXT("exploration"), TEXT("Track trails, forage, or read natural hazards with Survival.") },
+		{ TEXT("Athletics"), TEXT("physical"), TEXT("Leap, climb, shove, or force heavy obstacles with Athletics.") },
+		{ TEXT("Acrobatics"), TEXT("physical"), TEXT("Tumble, balance, or vault nimbly past hazards with Acrobatics.") },
+		{ TEXT("Arcana"), TEXT("knowledge"), TEXT("Sense magical auras, wards, or eldritch lore using Arcana.") },
+		{ TEXT("History"), TEXT("knowledge"), TEXT("Recall ancient legends, lineages, or forgotten events with History.") },
+		{ TEXT("Religion"), TEXT("knowledge"), TEXT("Identify divine symbols, rites, or undead nature with Religion.") },
+		{ TEXT("Medicine"), TEXT("knowledge"), TEXT("Inspect wounds, ailments, or stabilize the injured with Medicine.") },
+		{ TEXT("Nature"), TEXT("knowledge"), TEXT("Identify flora, beasts, poisons, or weather signs with Nature.") }
+	};
+
+	const UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	const FIWEntity* Hero = Bridge ? Bridge->FindEntityById(Bridge->SelectedHeroId) : nullptr;
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+
+	TSharedRef<SWrapBox> WrapBox = SNew(SWrapBox).UseAllottedSize(true);
+	for (const FIWSkillDef& Sk : GSkillsCatalog)
+	{
+		const FString CatStr(Sk.Category);
+		if (ActiveSkillCategory != TEXT("all") && !CatStr.Equals(ActiveSkillCategory, ESearchCase::IgnoreCase))
+		{
+			continue;
+		}
+		const FString SkillName(Sk.Name);
+		const FString ActionTemplate(Sk.Template);
+		const int32 Mod = GetSkillAttributeMod(Hero, SkillName);
+		const FString Label = Mod >= 0
+			? FString::Printf(TEXT("%s (+%d)"), *SkillName, Mod)
+			: FString::Printf(TEXT("%s (%d)"), *SkillName, Mod);
+
+		TSharedRef<SWidget> SkillBtn = SNew(SBox)
+			.Padding(FMargin(0.0f, 2.0f, 6.0f, 2.0f))
+			[
+				SNew(SButton)
+				.ButtonStyle(&PillNormalButtonStyle)
+				.OnClicked(this, &SIWGameHudWidget::OnRollSkillClicked, SkillName, ActionTemplate)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Label))
+					.Font(MakeHudFont(true, 9))
+					.ColorAndOpacity(FSlateColor(IvoryText))
+				]
+			];
+		WrapBox->AddSlot()[ SkillBtn ];
+	}
+	SkillsDrawerListBox->AddSlot().AutoHeight()[ WrapBox ];
+}
+
+void SIWGameHudWidget::RebuildWorldMapContents()
+{
+	if (!WorldMapListBox.IsValid()) return;
+	WorldMapListBox->ClearChildren();
+
+	struct FIWWaypointDef
+	{
+		const TCHAR* Theme;
+		const TCHAR* Name;
+		const TCHAR* Desc;
+	};
+	static const FIWWaypointDef GWaypoints[] = {
+		{ TEXT("tavern"), TEXT("The Gilded Lantern Tavern"), TEXT("Warm hearthfire, rumor brokers, bounty boards, and weary sellswords.") },
+		{ TEXT("forest"), TEXT("Whispering Woods"), TEXT("Ancient mossy oaks, fae-lit glades, and ambushes along forgotten hunting trails.") },
+		{ TEXT("crypt"), TEXT("Sunken Crypt of Ash"), TEXT("Breached marble sarcophagi, cold brazier smoke, and restless bone guardians.") },
+		{ TEXT("village"), TEXT("Oakhaven Frontier Square"), TEXT("Half-timbered market stalls, watchtowers, and townsfolk pleading for aid.") },
+		{ TEXT("cavern"), TEXT("Echoing Underdark Cavern"), TEXT("Bioluminescent fungi, subterranean chasms, and deep crystal veins.") },
+		{ TEXT("temple"), TEXT("Sanctum of the Starlit Oath"), TEXT("Collapsing temple colonnades, sacred altars, and long-sealed reliquaries.") },
+		{ TEXT("ruins"), TEXT("Shattered Watchtower Ruins"), TEXT("Toppled masonry battlements overlooking a mist-choked border valley.") },
+		{ TEXT("swamp"), TEXT("Drowned Fen of Mourn"), TEXT("Bog lanterns, twisted cypress roots, and hag-cursed sunken boardwalks.") },
+		{ TEXT("volcano"), TEXT("Caldera of Cinder & Iron"), TEXT("Obsidian bridges, magma fissures, and ancient forge-anvils of fire giants.") },
+		{ TEXT("glacier"), TEXT("Frostspire Pale Expanse"), TEXT("Rime-locked crevasses, howling gale ridges, and ice-entombed monoliths.") },
+		{ TEXT("astral"), TEXT("Astral Sea Fracture"), TEXT("Drifting silver void islands suspended beneath fractured constellations.") },
+		{ TEXT("sky"), TEXT("Nimbus Citadel Bastion"), TEXT("Cloud-wreathed marble bridges and wind-carved celestial spires.") },
+		{ TEXT("abyssal"), TEXT("Pit of Chains — Abyssal Rift"), TEXT("Crimson sulfur fumes, jagged obsidian spikes, and demonic summoning circles.") }
+	};
+
+	const UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	const FString CurrentTheme = Bridge ? Bridge->CurrentScene.Theme.ToLower() : FString();
+	const FLinearColor IvoryText(0.94f, 0.91f, 0.85f, 1.0f);
+	const FLinearColor MutedText(0.72f, 0.75f, 0.82f, 1.0f);
+	const FLinearColor GoldText(0.94f, 0.78f, 0.38f, 1.0f);
+
+	for (const FIWWaypointDef& Wp : GWaypoints)
+	{
+		const FString Theme(Wp.Theme);
+		const FString Name(Wp.Name);
+		const FString Desc(Wp.Desc);
+		const bool bHere = (!CurrentTheme.IsEmpty() && CurrentTheme == Theme);
+
+		TSharedRef<SWidget> Card = SNew(SBorder)
+			.BorderImage(bHere ? CardSelectedBrush.Get() : CardNormalBrush.Get())
+			.Padding(FMargin(12.0f, 8.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(FString::Printf(TEXT("%s%s  [%s]"), *Name, bHere ? TEXT(" (Current Realm)") : TEXT(""), *Theme.ToUpper())))
+						.Font(MakeHudFont(true, 10))
+						.ColorAndOpacity(FSlateColor(bHere ? GoldText : IvoryText))
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f, 0.0f, 0.0f))
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Desc))
+						.Font(MakeHudFont(false, 9))
+						.ColorAndOpacity(FSlateColor(MutedText))
+						.AutoWrapText(true)
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(10.0f, 0.0f, 0.0f, 0.0f))
+				[
+					SNew(SButton)
+					.ButtonStyle(bHere ? &GhostButtonStyle : &PillSelectedButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnTravelWaypointClicked, Theme, Name, Desc)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(bHere ? TEXT("Revisit") : TEXT("Travel")))
+						.Font(MakeHudFont(true, 9))
+						.ColorAndOpacity(FSlateColor(bHere ? MutedText : GoldText))
+					]
+				]
+			];
+		WorldMapListBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 3.0f))[ Card ];
+	}
+}
+
+void SIWGameHudWidget::RebuildCampContents()
+{
+	if (!CampStatusText.IsValid()) return;
+	const UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	if (!Bridge) return;
+
+	int32 TotalHp = 0;
+	int32 TotalMaxHp = 0;
+	int32 PartyCount = 0;
+	for (const FIWEntity& Ent : Bridge->CurrentEntities)
+	{
+		if (Ent.Faction == TEXT("party"))
+		{
+			TotalHp += FMath::Max(0, Ent.Hp);
+			TotalMaxHp += FMath::Max(1, Ent.MaxHp);
+			++PartyCount;
+		}
+	}
+	CampStatusText->SetText(FText::FromString(FString::Printf(
+		TEXT("Party (%d heroes): %d / %d HP  ·  Treasury: %d gp  ·  ★ Inspiration: %d\nRest beside the sanctuary brazier to recover vitality, clear afflictions, or converse with companions."),
+		PartyCount, TotalHp, TotalMaxHp, Bridge->PartyGold, Bridge->PartyInspiration)));
+}
+
+FReply SIWGameHudWidget::OnSetLogFilter(FString FilterCat)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	ActiveLogFilter = FilterCat;
+	RebuildLogScrollBox();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnLongRestClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		Bridge->LongRestParty();
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnLevelUpHeroClicked(FString HeroId)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_LevelUp"), 0.65f);
+		Bridge->TriggerLevelUp(HeroId);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnOpenWorldMapClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	if (CurrentMode == EIWHudMode::Playing || CurrentMode == EIWHudMode::Landing)
+	{
+		PreviousModeBeforeCreator = CurrentMode;
+	}
+	SetHudMode(EIWHudMode::WorldMap);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnOpenCampClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+		if (Bridge->CurrentCombat.bActive)
+		{
+			Bridge->GoToCampSanctuary(true);
+		}
+	}
+	if (CurrentMode == EIWHudMode::Playing || CurrentMode == EIWHudMode::Landing)
+	{
+		PreviousModeBeforeCreator = CurrentMode;
+	}
+	SetHudMode(EIWHudMode::CampSanctuary);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnBackToMainMenuClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	SetHudMode(EIWHudMode::Landing);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnFleeCombatClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		Bridge->GoToCampSanctuary(true);
+		SetHudMode(EIWHudMode::CampSanctuary);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnToggleSkillsDrawerClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	bSkillsDrawerOpen = !bSkillsDrawerOpen;
+	if (SkillsDrawerRoot.IsValid())
+	{
+		SkillsDrawerRoot->SetVisibility(bSkillsDrawerOpen ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (SkillsToggleBtn.IsValid())
+	{
+		SkillsToggleBtn->SetButtonStyle(bSkillsDrawerOpen ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+	}
+	if (bSkillsDrawerOpen)
+	{
+		RebuildSkillsDrawer();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnSetSkillCategory(FString Category)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.40f);
+	ActiveSkillCategory = Category;
+	RebuildSkillsDrawer();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnRollSkillClicked(FString SkillName, FString ActionTemplate)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_DiceRoll"), 0.55f);
+		Bridge->RollSkillCheck(SkillName, ActionTemplate);
+		bSkillsDrawerOpen = false;
+		if (SkillsDrawerRoot.IsValid()) SkillsDrawerRoot->SetVisibility(EVisibility::Collapsed);
+		if (SkillsToggleBtn.IsValid()) SkillsToggleBtn->SetButtonStyle(&PillNormalButtonStyle);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnUseBagItemClicked(FString ItemName)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+		Bridge->UseInventoryItem(ItemName);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnTravelWaypointClicked(FString Theme, FString Name, FString Description)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		Bridge->TravelToWaypoint(Theme, Name, Description);
+		SetHudMode(EIWHudMode::Playing);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnArchitectRealmClicked()
+{
+	if (!WorldMapCustomRealmInput.IsValid()) return FReply::Handled();
+	const FString Prompt = WorldMapCustomRealmInput->GetText().ToString().TrimStartAndEnd();
+	if (Prompt.IsEmpty()) return FReply::Handled();
+
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		Bridge->ArchitectCustomRealm(Prompt);
+		WorldMapCustomRealmInput->SetText(FText::GetEmpty());
+		SetHudMode(EIWHudMode::Playing);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCampRestClicked(bool bLongRest)
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		if (bLongRest)
+		{
+			Bridge->LongRestParty();
+		}
+		else
+		{
+			Bridge->SendPlayerAction(TEXT("Take a short rest by the campfire and tend to our wounds."));
+		}
+		RebuildCampContents();
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCampBanterClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+		Bridge->SendPlayerAction(TEXT("Gather around the campfire and speak with my companions about our quest and what lies ahead."));
+		SetHudMode(EIWHudMode::Playing);
+		RefreshAll();
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnReturnToAdventureClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get()) Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
+	SetHudMode(EIWHudMode::Playing);
 	return FReply::Handled();
 }

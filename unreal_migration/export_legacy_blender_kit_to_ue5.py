@@ -104,6 +104,43 @@ def convert_glb(src_glb: str, out_fbx: str, target_h_cm: float | None) -> None:
             r.scale *= scale_factor
         bpy.context.view_layer.update()
 
+    for arm in arm_objs:
+        if arm.animation_data:
+            arm.animation_data.use_nla = False
+            arm.animation_data.action = None
+            while arm.animation_data.nla_tracks:
+                arm.animation_data.nla_tracks.remove(arm.animation_data.nla_tracks[0])
+        for pb in arm.pose.bones:
+            pb.location = Vector((0.0, 0.0, 0.0))
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            pb.scale = Vector((1.0, 1.0, 1.0))
+
+    # Strip accidental Root rotation curves from non-downed actions so standing loops never tip over
+    for act in bpy.data.actions:
+        act.use_fake_user = True
+        lname = act.name.lower()
+        if "downed" in lname or "death" in lname:
+            continue
+        fcurve_collections = []
+        if hasattr(act, "layers"):
+            for layer in act.layers:
+                for strip in getattr(layer, "strips", []):
+                    for cb in getattr(strip, "channelbags", []):
+                        fcurve_collections.append(cb.fcurves)
+        elif hasattr(act, "fcurves"):
+            fcurve_collections.append(act.fcurves)
+        for fc_list in fcurve_collections:
+            for fc in list(fc_list):
+                dp = getattr(fc, "data_path", "")
+                if dp == 'pose.bones["Root"].rotation_quaternion':
+                    target_val = 1.0 if fc.array_index == 0 else 0.0
+                    for kp in fc.keyframe_points:
+                        kp.co.y = target_val
+                elif dp == 'pose.bones["Root"].rotation_euler':
+                    for kp in fc.keyframe_points:
+                        kp.co.y = 0.0
+
     os.makedirs(os.path.dirname(out_fbx), exist_ok=True)
     bpy.ops.export_scene.fbx(
         filepath=out_fbx,
@@ -120,7 +157,7 @@ def convert_glb(src_glb: str, out_fbx: str, target_h_cm: float | None) -> None:
         add_leaf_bones=False,
         bake_anim=bool(arm_objs),
         bake_anim_use_all_actions=True,
-        bake_anim_use_nla_strips=True,
+        bake_anim_use_nla_strips=False,
         bake_anim_force_startend_keying=False,
         bake_anim_simplify_factor=0.5,
     )

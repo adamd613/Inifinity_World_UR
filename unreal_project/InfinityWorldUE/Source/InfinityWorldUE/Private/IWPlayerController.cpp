@@ -10,6 +10,11 @@
 #include "Engine/GameViewportClient.h"
 #include "Kismet/GameplayStatics.h"
 #include "Widgets/SWeakWidget.h"
+#include "UnrealClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+#include "HAL/PlatformMisc.h"
 
 AIWPlayerController::AIWPlayerController()
 {
@@ -49,6 +54,71 @@ void AIWPlayerController::BeginPlay()
 				HudWidget = SNew(SIWGameHudWidget).Bridge(Bridge);
 				HudContainerWidget = SNew(SWeakWidget).PossiblyNullContent(HudWidget.ToSharedRef());
 				GEngine->GameViewport->AddViewportWidgetContent(HudContainerWidget.ToSharedRef(), 10);
+			}
+
+			if (FParse::Param(FCommandLine::Get(), TEXT("IWAutoTest")))
+			{
+				UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] START"));
+				TWeakObjectPtr<AIWPlayerController> WeakThis(this);
+				TWeakObjectPtr<UIWGameBridgeSubsystem> WeakBridge(Bridge);
+
+				FTimerHandle T1, T2, T3, T4, T5, T6;
+				GetWorldTimerManager().SetTimer(T1, FTimerDelegate::CreateLambda([]()
+				{
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_01_Landing.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_1 %s"), *ShotPath);
+				}), 2.5f, false);
+
+				GetWorldTimerManager().SetTimer(T2, FTimerDelegate::CreateLambda([WeakThis, WeakBridge]()
+				{
+					if (WeakBridge.IsValid())
+					{
+						WeakBridge->LoadSampleCryptOffline();
+					}
+					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
+					{
+						WeakThis->HudWidget->SetHudMode(EIWHudMode::Playing);
+						WeakThis->HudWidget->RefreshAll();
+					}
+				}), 3.0f, false);
+
+				GetWorldTimerManager().SetTimer(T3, FTimerDelegate::CreateLambda([WeakThis]()
+				{
+					if (WeakThis.IsValid())
+					{
+						if (AIWSceneBuilderActor* Builder = WeakThis->GetSceneBuilder())
+						{
+							int32 Checked = 0, Upright = 0;
+							float MaxAttach = 0.0f;
+							Builder->RunAnimationUprightAudit(Checked, Upright, MaxAttach);
+						}
+					}
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_02_Playing.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_2 %s"), *ShotPath);
+				}), 7.0f, false);
+
+				GetWorldTimerManager().SetTimer(T4, FTimerDelegate::CreateLambda([WeakThis]()
+				{
+					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
+					{
+						WeakThis->HudWidget->SetHudMode(EIWHudMode::WorldMap);
+					}
+				}), 8.0f, false);
+
+				GetWorldTimerManager().SetTimer(T5, FTimerDelegate::CreateLambda([]()
+				{
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03_WorldMap.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
+				}), 9.0f, false);
+
+				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([]()
+				{
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
+					FPlatformMisc::RequestExit(false);
+				}), 10.5f, false);
 			}
 		}
 	}

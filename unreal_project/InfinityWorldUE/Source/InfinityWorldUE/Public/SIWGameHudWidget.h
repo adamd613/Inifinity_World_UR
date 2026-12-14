@@ -32,7 +32,17 @@ enum class EIWHudMode : uint8
 	SavedGames,
 	RulesCodex,
 	ApiKeySetup,
+	WorldMap,
+	CampSanctuary,
 	Playing
+};
+
+struct FIWHudLogEntry
+{
+	FString Speaker;
+	FString Message;
+	FLinearColor Color;
+	FString Category;
 };
 
 enum class EIWCreatorTab : uint8
@@ -125,6 +135,8 @@ private:
 	TSharedPtr<SWidget> SavedGamesRoot;
 	TSharedPtr<SWidget> RulesCodexRoot;
 	TSharedPtr<SWidget> ApiKeyRoot;
+	TSharedPtr<SWidget> WorldMapRoot;
+	TSharedPtr<SWidget> CampSanctuaryRoot;
 	TSharedPtr<SWidget> PlayingRoot;
 
 	// Landing widgets
@@ -185,11 +197,31 @@ private:
 	TSharedPtr<STextBlock> StatusBannerText;
 	TSharedPtr<STextBlock> VoiceToggleText;
 	TSharedPtr<STextBlock> MusicToggleText;
+	TSharedPtr<STextBlock> PartyResourceHeaderText;
+	TSharedPtr<SButton> TopCampBtn;
+	TSharedPtr<STextBlock> TopCampBtnText;
+	TSharedPtr<STextBlock> ActionEconomyBarText;
+	TSharedPtr<SWidget> FleeCombatBtn;
 	TSharedPtr<SVerticalBox> PartyListBox;
 	TSharedPtr<SScrollBox> LogScrollBox;
+	TSharedPtr<SButton> LogFilterAllBtn;
+	TSharedPtr<SButton> LogFilterStoryBtn;
+	TSharedPtr<SButton> LogFilterCombatBtn;
+	TArray<FIWHudLogEntry> StoredLogEntries;
+	FString ActiveLogFilter = TEXT("all");
 	TSharedPtr<SHorizontalBox> ChoicesRowBox;
 	TSharedPtr<SHorizontalBox> ClassAbilitiesRowBox;
 	TSharedPtr<SEditableTextBox> ActionInputBox;
+
+	// 17-Skill d20 Roll Drawer & WorldMap / Camp Sanctuary widgets
+	TSharedPtr<SButton> SkillsToggleBtn;
+	TSharedPtr<SBorder> SkillsDrawerRoot;
+	TSharedPtr<SVerticalBox> SkillsDrawerListBox;
+	bool bSkillsDrawerOpen = false;
+	FString ActiveSkillCategory = TEXT("all");
+	TSharedPtr<SEditableTextBox> WorldMapCustomRealmInput;
+	TSharedPtr<SVerticalBox> WorldMapListBox;
+	TSharedPtr<STextBlock> CampStatusText;
 
 	// 2-Column 6-Tab Character & Realm Creator widgets
 	FIWHeroCreationSpec DraftSpec;
@@ -232,6 +264,11 @@ private:
 	void RebuildSavedGamesContents();
 	void RefreshInitiativeBar();
 	void RefreshDrawerContents();
+	void RebuildLogScrollBox();
+	void RebuildSkillsDrawer();
+	void RebuildWorldMapContents();
+	void RebuildCampContents();
+	static int32 GetSkillAttributeMod(const FIWEntity* Hero, const FString& SkillName);
 	static FString FormatAttrMod(int32 Score);
 	static FLinearColor GetRarityColor(const FString& Rarity);
 
@@ -305,5 +342,21 @@ private:
 	FReply OnHotbarInteractClicked();
 	FReply OnHotbarParleyClicked();
 	FReply OnHotbarRestClicked();
+	FReply OnLongRestClicked();
+	FReply OnLevelUpHeroClicked(FString HeroId);
+	FReply OnOpenWorldMapClicked();
+	FReply OnOpenCampClicked();
+	FReply OnBackToMainMenuClicked();
+	FReply OnFleeCombatClicked();
+	FReply OnSetLogFilter(FString FilterCat);
+	FReply OnToggleSkillsDrawerClicked();
+	FReply OnSetSkillCategory(FString Category);
+	FReply OnRollSkillClicked(FString SkillName, FString ActionTemplate);
+	FReply OnUseBagItemClicked(FString ItemName);
+	FReply OnTravelWaypointClicked(FString Theme, FString Name, FString Description);
+	FReply OnArchitectRealmClicked();
+	FReply OnCampRestClicked(bool bLongRest);
+	FReply OnCampBanterClicked();
+	FReply OnReturnToAdventureClicked();
 	FReply OnClassAbilityClicked(FString AbilityName);
 };

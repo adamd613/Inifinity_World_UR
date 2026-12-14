@@ -159,6 +159,7 @@ def _import_biome_textures() -> None:
 
 def import_all_assets() -> None:
     # 1. Custom Nano Banana -> 3D PBR Skeletal Assets + Animations
+    reimport_anims = (os.environ.get("IW_REIMPORT_ANIMS") == "1")
     assets_root = os.path.join(CONTENT_DIR, "InfinityWorld", "Assets")
     for category in ("characters", "creatures"):
         cat_dir = os.path.join(assets_root, category)
@@ -174,12 +175,34 @@ def import_all_assets() -> None:
                 if unreal.EditorAssetLibrary.does_directory_exist(dest)
                 else []
             )
-            has_anims = False
-            for a_path in existing_in_dir:
-                loaded_a = unreal.load_asset(a_path)
-                if isinstance(loaded_a, unreal.AnimSequence):
-                    has_anims = True
-                    break
+            if reimport_anims:
+                to_del = []
+                for a_path in existing_in_dir:
+                    loaded_a = unreal.load_asset(a_path)
+                    if isinstance(loaded_a, unreal.AnimSequence):
+                        to_del.append((0, a_path))
+                    elif isinstance(loaded_a, unreal.PhysicsAsset):
+                        to_del.append((1, a_path))
+                    elif isinstance(loaded_a, unreal.SkeletalMesh):
+                        to_del.append((2, a_path))
+                    elif isinstance(loaded_a, unreal.Skeleton):
+                        to_del.append((3, a_path))
+                    elif isinstance(loaded_a, unreal.MaterialInterface):
+                        to_del.append((4, a_path))
+                    elif isinstance(loaded_a, unreal.Texture2D):
+                        to_del.append((5, a_path))
+                    else:
+                        to_del.append((6, a_path))
+                for _, del_path in sorted(to_del):
+                    unreal.EditorAssetLibrary.delete_asset(del_path)
+                has_anims = False
+            else:
+                has_anims = False
+                for a_path in existing_in_dir:
+                    loaded_a = unreal.load_asset(a_path)
+                    if isinstance(loaded_a, unreal.AnimSequence):
+                        has_anims = True
+                        break
 
             for fn in sorted(os.listdir(ad)):
                 if not fn.lower().endswith(".fbx"):
@@ -242,31 +265,58 @@ def import_all_assets() -> None:
                 _try_import(f"ui/{fn}", _import_texture, os.path.join(ui_dir, fn), "/Game/InfinityWorld/UI")
 
     # 3. Legacy Blender Kit (characters, creatures + skeletal anims, props, weapons)
+    skip_legacy = (os.environ.get("IW_SKIP_LEGACY") == "1")
     legacy_root = os.path.join(CONTENT_DIR, "InfinityWorld", "LegacyBlenderKit")
     creature_assets = unreal.EditorAssetLibrary.list_assets("/Game/InfinityWorld/LegacyBlenderKit/creatures", recursive=False) if unreal.EditorAssetLibrary.does_directory_exist("/Game/InfinityWorld/LegacyBlenderKit/creatures") else []
     has_creature_anims = any("_Anim" in str(a) or "idle" in str(a).lower() for a in creature_assets)
 
-    for category in ("characters", "creatures", "props", "weapons"):
-        if category == "props" and unreal.EditorAssetLibrary.does_asset_exist("/Game/InfinityWorld/LegacyBlenderKit/props/it_altar"):
-            continue
-        if category == "weapons" and unreal.EditorAssetLibrary.does_asset_exist("/Game/InfinityWorld/LegacyBlenderKit/weapons/weapons_kit"):
-            continue
-        cat_dir = os.path.join(legacy_root, category)
-        if not os.path.isdir(cat_dir):
-            continue
-        dest = f"/Game/InfinityWorld/LegacyBlenderKit/{category}"
-        is_skel = category in ("characters", "creatures")
-        force_cat = (category == "creatures" and not has_creature_anims)
-        for fn in sorted(os.listdir(cat_dir)):
-            if fn.lower().endswith(".fbx"):
-                _try_import(
-                    f"legacy/{category}/{fn}",
-                    _import_fbx,
-                    os.path.join(cat_dir, fn),
-                    dest,
-                    as_skeletal=is_skel,
-                    force_replace=force_cat,
-                )
+    if not skip_legacy:
+        for category in ("characters", "creatures", "props", "weapons"):
+            if category == "props" and unreal.EditorAssetLibrary.does_asset_exist("/Game/InfinityWorld/LegacyBlenderKit/props/it_altar"):
+                continue
+            if category == "weapons" and unreal.EditorAssetLibrary.does_asset_exist("/Game/InfinityWorld/LegacyBlenderKit/weapons/weapons_kit"):
+                continue
+            cat_dir = os.path.join(legacy_root, category)
+            if not os.path.isdir(cat_dir):
+                continue
+            dest = f"/Game/InfinityWorld/LegacyBlenderKit/{category}"
+            is_skel = category in ("characters", "creatures")
+            if reimport_anims and is_skel and unreal.EditorAssetLibrary.does_directory_exist(dest):
+                to_del = []
+                for ap in unreal.EditorAssetLibrary.list_assets(dest, recursive=False):
+                    loaded_a = unreal.load_asset(ap)
+                    if isinstance(loaded_a, unreal.AnimSequence):
+                        to_del.append((0, ap))
+                    elif isinstance(loaded_a, unreal.PhysicsAsset):
+                        to_del.append((1, ap))
+                    elif isinstance(loaded_a, unreal.SkeletalMesh):
+                        to_del.append((2, ap))
+                    elif isinstance(loaded_a, unreal.Skeleton):
+                        to_del.append((3, ap))
+                for _, del_path in sorted(to_del):
+                    unreal.EditorAssetLibrary.delete_asset(del_path)
+            force_cat = reimport_anims or (category == "creatures" and not has_creature_anims)
+            for fn in sorted(os.listdir(cat_dir)):
+                if fn.lower().endswith(".fbx"):
+                    _try_import(
+                        f"legacy/{category}/{fn}",
+                        _import_fbx,
+                        os.path.join(cat_dir, fn),
+                        dest,
+                        as_skeletal=is_skel,
+                        force_replace=force_cat,
+                    )
+
+    for leg_cat in ("characters", "creatures"):
+        leg_dest = f"/Game/InfinityWorld/LegacyBlenderKit/{leg_cat}"
+        leg_assets = (
+            unreal.EditorAssetLibrary.list_assets(leg_dest, recursive=False)
+            if unreal.EditorAssetLibrary.does_directory_exist(leg_dest)
+            else []
+        )
+        skel_n = sum(1 for ap in leg_assets if isinstance(unreal.load_asset(ap), unreal.SkeletalMesh))
+        anim_n = sum(1 for ap in leg_assets if isinstance(unreal.load_asset(ap), unreal.AnimSequence))
+        unreal.log(f"[InfinityWorld Verify] LegacyBlenderKit/{leg_cat}: skel_meshes={skel_n}, anims={anim_n}")
 
     # 4. Free CC0 Poly Haven Biome PBR Maps
     _import_biome_textures()
@@ -317,6 +367,8 @@ def import_all_datatables():
 
 def _create_simple_material(name: str, base_rgb, roughness: float, metallic: float = 0.02, emissive_rgb=None):
     mat_path = f"/Game/InfinityWorld/Materials/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path) and os.environ.get("IW_REBUILD_MATERIALS") != "1":
+        return unreal.load_asset(mat_path)
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         unreal.EditorAssetLibrary.delete_asset(mat_path)
     try:
@@ -358,6 +410,8 @@ def _create_simple_material(name: str, base_rgb, roughness: float, metallic: flo
 
 def _create_dynamic_vfx_material(name: str = "M_IWDynamicVfx"):
     mat_path = f"/Game/InfinityWorld/Materials/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path) and os.environ.get("IW_REBUILD_MATERIALS") != "1":
+        return unreal.load_asset(mat_path)
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         unreal.EditorAssetLibrary.delete_asset(mat_path)
     try:
@@ -419,6 +473,8 @@ def _create_pbr_textured_material(
         return _create_simple_material(mat_name, fallback_rgb, roughness=fallback_rough, metallic=0.02)
 
     mat_path = f"/Game/InfinityWorld/Materials/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path) and os.environ.get("IW_REBUILD_MATERIALS") != "1":
+        return unreal.load_asset(mat_path)
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         unreal.EditorAssetLibrary.delete_asset(mat_path)
 

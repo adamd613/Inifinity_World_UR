@@ -501,12 +501,17 @@ def author_nla_clip(
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode="POSE")
     ad = arm_obj.animation_data or arm_obj.animation_data_create()
+    ad.use_nla = False
     act = bpy.data.actions.new(clip_name)
+    act.use_fake_user = True
     ad.action = act
 
+    is_downed_clip = "downed" in clip_name.lower() or "death" in clip_name.lower()
     all_bones = set()
     for _, pose_map in frame_poses:
         all_bones.update(pose_map.keys())
+    if not is_downed_clip and "Root" in arm_obj.pose.bones:
+        all_bones.add("Root")
 
     for frame_num, pose_map in frame_poses:
         _reset_pose(arm_obj)
@@ -520,17 +525,18 @@ def author_nla_clip(
                 pb.rotation_quaternion = e.to_quaternion()
             if loc_off is not None:
                 pb.location = Vector(loc_off)
+        if not is_downed_clip and "Root" in arm_obj.pose.bones and "Root" not in pose_map:
+            pb_root = arm_obj.pose.bones["Root"]
+            pb_root.rotation_mode = "QUATERNION"
+            pb_root.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            pb_root.location = Vector((0.0, 0.0, 0.0))
         for bname in all_bones:
             pb = arm_obj.pose.bones.get(bname)
             if pb:
                 pb.keyframe_insert("rotation_quaternion", frame=frame_num)
                 pb.keyframe_insert("location", frame=frame_num)
 
-    track = ad.nla_tracks.new()
-    track.name = clip_name
-    strip = track.strips.new(clip_name, frame_poses[0][0], act)
-    if hasattr(act, "slots") and act.slots:
-        strip.action_slot = act.slots[0]
+    # Do NOT push clips to overlapping NLA tracks (that leaked downed Root rotation across idle/walk!)
     ad.action = None
     _reset_pose(arm_obj)
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -886,6 +892,13 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
     assign_anatomical_skin_weights(main_mesh, arm_obj, bone_defs, archetype, meta)
     anim_baker(arm_obj, asset_id)
 
+    if arm_obj.animation_data:
+        arm_obj.animation_data.use_nla = False
+        arm_obj.animation_data.action = None
+        while arm_obj.animation_data.nla_tracks:
+            arm_obj.animation_data.nla_tracks.remove(arm_obj.animation_data.nla_tracks[0])
+    _reset_pose(arm_obj)
+
     bpy.context.scene.render.fps = 30
     bpy.ops.export_scene.fbx(
         filepath=fbx_path,
@@ -902,13 +915,13 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
         add_leaf_bones=False,
         bake_anim=True,
         bake_anim_use_all_actions=True,
-        bake_anim_use_nla_strips=True,
+        bake_anim_use_nla_strips=False,
         bake_anim_force_startend_keying=False,
         bake_anim_simplify_factor=0.35,
         path_mode="COPY",
         embed_textures=True,
     )
-    print(f"[AutoRig OK] {category}/{asset_id}: archetype={archetype}, bones={len(bone_defs)}, actions={len(arm_obj.animation_data.nla_tracks)}, H={height:.2f}m")
+    print(f"[AutoRig OK] {category}/{asset_id}: archetype={archetype}, bones={len(bone_defs)}, actions={len(bpy.data.actions)}, H={height:.2f}m")
 
 
 def main() -> None:

@@ -552,7 +552,11 @@ void UIWGameBridgeSubsystem::SendJsonPost(const FString& Endpoint, const FString
 
 bool UIWGameBridgeSubsystem::LoadSampleCryptOffline()
 {
-	const FString SamplePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SampleScenes"), TEXT("sunken_crypt_blueprint.json"));
+	FString SamplePath = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("sunken_crypt_blueprint.json"));
+	if (!FPaths::FileExists(SamplePath))
+	{
+		SamplePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SampleScenes"), TEXT("sunken_crypt_blueprint.json"));
+	}
 	const bool bLoaded = LoadSceneBlueprintFromFile(SamplePath);
 	if (bLoaded)
 	{
@@ -625,6 +629,11 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 	if ((*ActiveStateObj)->TryGetNumberField(TEXT("gold"), GoldVal))
 	{
 		PartyGold = static_cast<int32>(GoldVal);
+	}
+	double InspVal = 1.0;
+	if ((*ActiveStateObj)->TryGetNumberField(TEXT("inspiration"), InspVal))
+	{
+		PartyInspiration = static_cast<int32>(InspVal);
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* InvArr = nullptr;
@@ -1129,6 +1138,78 @@ void UIWGameBridgeSubsystem::ShortRestParty()
 	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
 	PlaySfx(TEXT("SFX_RestCampfire"), 0.72f);
 	SendPlayerAction(TEXT("The party pauses to take a short rest, binding wounds and recovering strength."));
+}
+
+void UIWGameBridgeSubsystem::LongRestParty()
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	PlaySfx(TEXT("SFX_RestCampfire"), 0.78f);
+	SendPlayerAction(TEXT("The party makes camp for a full long rest, tending every wound and restoring all spells and stamina."));
+}
+
+void UIWGameBridgeSubsystem::TravelToWaypoint(const FString& Theme, const FString& Name, const FString& Description)
+{
+	EnsureSelectedHeroValid();
+	PlaySfx(TEXT("SFX_SpellCast"), 0.65f);
+	SendPlayerAction(FString::Printf(
+		TEXT("[Travel] The party journeys across the realm to %s (%s zone): %s"),
+		*Name, *Theme, *Description));
+}
+
+void UIWGameBridgeSubsystem::ArchitectCustomRealm(const FString& PromptText)
+{
+	const FString Trimmed = PromptText.TrimStartAndEnd();
+	if (Trimmed.IsEmpty()) return;
+	EnsureSelectedHeroValid();
+	PlaySfx(TEXT("SFX_SpellCast"), 0.72f);
+	SendPlayerAction(FString::Printf(
+		TEXT("[Travel / Architect New Realm] The party steps through an uncharted planar horizon toward: %s"),
+		*Trimmed));
+}
+
+void UIWGameBridgeSubsystem::GoToCampSanctuary(bool bFleeCombat)
+{
+	EnsureSelectedHeroValid();
+	PlaySfx(bFleeCombat ? TEXT("SFX_Footstep") : TEXT("SFX_RestCampfire"), 0.72f);
+	if (bFleeCombat)
+	{
+		SendPlayerAction(TEXT("[Tactical Retreat] The party disengages cleanly from combat and retreats to the safety of the Camp Sanctuary!"));
+	}
+	else
+	{
+		SendPlayerAction(TEXT("[Camp] The party withdraws to the Camp Sanctuary around the glowing hearthfire for rest and companion conversation."));
+	}
+}
+
+void UIWGameBridgeSubsystem::RollSkillCheck(const FString& SkillName, const FString& ActionTemplate)
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	PlaySfx(TEXT("SFX_DiceRoll"), 0.70f);
+	const FString Body = ActionTemplate.IsEmpty()
+		? FString::Printf(TEXT("[%s] %s attempts a %s check!"), *SkillName, *GetSelectedHeroName(), *SkillName)
+		: FString::Printf(TEXT("%s (%s)"), *ActionTemplate, *GetSelectedHeroName());
+	SendPlayerAction(Body);
+}
+
+void UIWGameBridgeSubsystem::UseInventoryItem(const FString& ItemName)
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	PlaySfx(TEXT("SFX_HealChime"), 0.72f);
+	SendPlayerAction(FString::Printf(TEXT("%s uses %s from the party satchel!"), *GetSelectedHeroName(), *ItemName));
+}
+
+void UIWGameBridgeSubsystem::TriggerLevelUp(const FString& HeroId)
+{
+	const FIWEntity* Hero = FindEntityById(HeroId);
+	const FString HName = Hero ? Hero->Name : GetSelectedHeroName();
+	PlaySfx(TEXT("SFX_DiceSuccess"), 0.78f);
+	SendPlayerAction(FString::Printf(TEXT("[Level Up] %s embraces hard-won mastery and advances to the next level of power!"), *HName));
 }
 
 void UIWGameBridgeSubsystem::EndCombatTurn()
