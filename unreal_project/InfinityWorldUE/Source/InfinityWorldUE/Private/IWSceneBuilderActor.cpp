@@ -1853,11 +1853,12 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 	LabelComp->SetRelativeLocation(FVector(0.0f, 0.0f, 225.0f * ScaleMult));
 	LabelComp->SetHorizontalAlignment(EHTA_Center);
 	LabelComp->SetVerticalAlignment(EVRTA_TextBottom);
-	LabelComp->SetWorldSize(20.0f);
+	LabelComp->SetWorldSize(22.0f);
+	LabelComp->SetCastShadow(false);
 	LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *Ent.Name, Ent.Hp, Ent.MaxHp)));
 	const FColor LabelColor = (Ent.Faction == TEXT("party"))
-		? FColor(110, 235, 160)
-		: (Ent.Faction == TEXT("npc") ? FColor(245, 200, 95) : FColor(245, 95, 90));
+		? FColor(250, 232, 165)
+		: (Ent.Faction == TEXT("npc") ? FColor(135, 250, 195) : FColor(255, 115, 105));
 	LabelComp->SetTextRenderColor(LabelColor);
 	SpawnedComponents.Add(LabelComp);
 	OverheadLabels.Add(LabelComp);

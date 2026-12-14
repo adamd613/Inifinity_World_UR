@@ -120,9 +120,14 @@ void SIWGameHudWidget::InitTheme()
 	const FLinearColor SubtleBorder(0.30f, 0.32f, 0.42f, 0.78f);
 
 	ObsidianPanelBrush = MakeShared<FSlateRoundedBoxBrush>(
-		FLinearColor(0.032f, 0.034f, 0.050f, 0.92f), 10.0f, FLinearColor(0.70f, 0.54f, 0.24f, 0.78f), 1.5f);
+		FLinearColor(0.022f, 0.024f, 0.038f, 0.94f), 10.0f, FLinearColor(0.78f, 0.60f, 0.28f, 0.85f), 1.5f);
 	LandingCardBrush = MakeShared<FSlateRoundedBoxBrush>(
 		FLinearColor(0.026f, 0.028f, 0.044f, 0.94f), 12.0f, GoldBorder, 2.0f);
+	ShrineBackdropBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.018f, 0.020f, 0.032f, 0.88f), 14.0f, GoldBorder, 2.0f);
+	SoftVeilBrush = MakeShared<FSlateColorBrush>(FLinearColor(0.010f, 0.012f, 0.020f, 0.48f));
+	ThreatCardBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.115f, 0.052f, 0.062f, 0.94f), 7.0f, FLinearColor(0.72f, 0.24f, 0.22f, 0.85f), 1.3f);
 	LandingVeilBrush = MakeShared<FSlateColorBrush>(FLinearColor(0.020f, 0.022f, 0.034f, 0.88f));
 	GoldLineBrush = MakeShared<FSlateColorBrush>(FLinearColor(0.82f, 0.65f, 0.28f, 0.85f));
 	EmberLineBrush = MakeShared<FSlateColorBrush>(FLinearColor(0.42f, 0.28f, 0.12f, 0.55f));
@@ -200,6 +205,54 @@ void SIWGameHudWidget::InitTheme()
 		.SetPressed(*GhostBtnBrush)
 		.SetNormalPadding(FMargin(11.0f, 5.0f))
 		.SetPressedPadding(FMargin(11.0f, 6.0f, 11.0f, 4.0f));
+
+	CrimsonBtnNormBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.24f, 0.075f, 0.075f, 0.96f), 6.0f, FLinearColor(0.82f, 0.28f, 0.24f, 0.88f), 1.3f);
+	CrimsonBtnHoverBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.34f, 0.105f, 0.105f, 1.0f), 6.0f, FLinearColor(0.96f, 0.42f, 0.36f, 1.0f), 1.6f);
+	CrimsonActionButtonStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+	CrimsonActionButtonStyle
+		.SetNormal(*CrimsonBtnNormBrush)
+		.SetHovered(*CrimsonBtnHoverBrush)
+		.SetPressed(*CrimsonBtnNormBrush)
+		.SetNormalPadding(FMargin(10.0f, 5.0f))
+		.SetPressedPadding(FMargin(10.0f, 6.0f, 10.0f, 4.0f));
+
+	ArcaneBtnNormBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.075f, 0.135f, 0.245f, 0.96f), 6.0f, FLinearColor(0.32f, 0.62f, 0.94f, 0.88f), 1.3f);
+	ArcaneBtnHoverBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.110f, 0.195f, 0.345f, 1.0f), 6.0f, FLinearColor(0.50f, 0.78f, 1.00f, 1.0f), 1.6f);
+	ArcaneActionButtonStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+	ArcaneActionButtonStyle
+		.SetNormal(*ArcaneBtnNormBrush)
+		.SetHovered(*ArcaneBtnHoverBrush)
+		.SetPressed(*ArcaneBtnNormBrush)
+		.SetNormalPadding(FMargin(10.0f, 5.0f))
+		.SetPressedPadding(FMargin(10.0f, 6.0f, 10.0f, 4.0f));
+
+	EmeraldBtnNormBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.065f, 0.190f, 0.120f, 0.96f), 6.0f, FLinearColor(0.28f, 0.78f, 0.48f, 0.88f), 1.3f);
+	EmeraldBtnHoverBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.095f, 0.265f, 0.170f, 1.0f), 6.0f, FLinearColor(0.45f, 0.92f, 0.62f, 1.0f), 1.6f);
+	EmeraldActionButtonStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+	EmeraldActionButtonStyle
+		.SetNormal(*EmeraldBtnNormBrush)
+		.SetHovered(*EmeraldBtnHoverBrush)
+		.SetPressed(*EmeraldBtnNormBrush)
+		.SetNormalPadding(FMargin(10.0f, 5.0f))
+		.SetPressedPadding(FMargin(10.0f, 6.0f, 10.0f, 4.0f));
+
+	VioletBtnNormBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.155f, 0.095f, 0.235f, 0.96f), 6.0f, FLinearColor(0.66f, 0.44f, 0.92f, 0.88f), 1.3f);
+	VioletBtnHoverBrush = MakeShared<FSlateRoundedBoxBrush>(
+		FLinearColor(0.220f, 0.135f, 0.325f, 1.0f), 6.0f, FLinearColor(0.80f, 0.62f, 1.00f, 1.0f), 1.6f);
+	VioletActionButtonStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+	VioletActionButtonStyle
+		.SetNormal(*VioletBtnNormBrush)
+		.SetHovered(*VioletBtnHoverBrush)
+		.SetPressed(*VioletBtnNormBrush)
+		.SetNormalPadding(FMargin(10.0f, 5.0f))
+		.SetPressedPadding(FMargin(10.0f, 6.0f, 10.0f, 4.0f));
 
 	CardButtonStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
 	CardButtonStyle
@@ -308,277 +361,294 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 		SNew(SOverlay)
 
 		// ═══════════════════════════════════════════════════════════════════════
-		// MODE 1: ORIGINAL LANDING PAGE OVER GLOWING 3D SANCTUARY DIORAMA
+		// MODE 1: DARK FANTASY LANDING SHRINE OVER GLOWING 3D SANCTUARY DIORAMA
 		// ═══════════════════════════════════════════════════════════════════════
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Fill)
 		.VAlign(VAlign_Fill)
-		.Padding(FMargin(24.0f, 18.0f))
 		[
-			SAssignNew(LandingRoot, SVerticalBox)
-
-			// ── Top Brand & Status Bar (matches original LandingPage.tsx) ──────
-			+ SVerticalBox::Slot().AutoHeight()
+			SAssignNew(LandingRoot, SBorder)
+			.BorderImage(SoftVeilBrush.Get())
+			.Padding(FMargin(24.0f, 18.0f))
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					SNew(SBorder)
-					.BorderImage(ObsidianPanelBrush.Get())
-					.Padding(FMargin(14.0f, 6.0f))
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("INFINITY WORLD  ·  TACTICAL d20 + UNREAL ENGINE 5.9")))
-						.Font(MakeTitleFont(9, false))
-						.ColorAndOpacity(FSlateColor(GoldText))
-					]
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
-				[
-					SNew(SButton)
-					.ButtonStyle(&PillNormalButtonStyle)
-					.OnClicked(this, &SIWGameHudWidget::OnOpenApiKeyModalClicked)
-					[
-						SAssignNew(LandingApiKeyBtnText, STextBlock)
-						.Text(FText::FromString(TEXT("SETUP FREE GEMINI AI KEY (60s)")))
-						.Font(MakeHudFont(true, 9))
-						.ColorAndOpacity(FSlateColor(GoldText))
-					]
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
-				[
-					SNew(SButton)
-					.ButtonStyle(&GhostButtonStyle)
-					.OnClicked(this, &SIWGameHudWidget::OnToggleMusicClicked)
-					[
-						SAssignNew(LandingMusicText, STextBlock)
-						.Text(FText::FromString(TEXT("Music: ON")))
-						.Font(MakeHudFont(false, 9))
-						.ColorAndOpacity(FSlateColor(GoldText))
-					]
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					SNew(SButton)
-					.ButtonStyle(&GhostButtonStyle)
-					.OnClicked(this, &SIWGameHudWidget::OnToggleVoiceClicked)
-					[
-						SAssignNew(LandingVoiceText, STextBlock)
-						.Text(FText::FromString(TEXT("Voice: ON")))
-						.Font(MakeHudFont(false, 9))
-						.ColorAndOpacity(FSlateColor(IvoryText))
-					]
-				]
-			]
+				SNew(SVerticalBox)
 
-			+ SVerticalBox::Slot().FillHeight(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[
-				SNew(SBox)
-				.WidthOverride(640.0f)
+				// ── Top Brand & Status Bar (matches original LandingPage.tsx) ──────
+				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(SVerticalBox)
-
-					// Emblem Crest + Title
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
-					[
-						SNew(SBox)
-						.WidthOverride(92.0f)
-						.HeightOverride(92.0f)
-						[
-							CrestBrush.IsValid()
-								? StaticCastSharedRef<SWidget>(SNew(SImage).Image(CrestBrush.Get()))
-								: StaticCastSharedRef<SWidget>(SNew(SSpacer))
-						]
-					]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("INFINITE STORIES  ·  TACTICAL 3D TABLETOP")))
-						.Font(MakeTitleFont(9, false))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.72f, 0.36f, 0.95f)))
-					]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("INFINITY WORLD")))
-						.Font(MakeTitleFont(38, true))
-						.ShadowOffset(FVector2D(2.0f, 2.0f))
-						.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.97f, 0.85f, 0.52f, 1.0f)))
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(64.0f, 0.0f, 64.0f, 2.0f))
-					[
-						SNew(SBox).HeightOverride(2.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(110.0f, 0.0f, 110.0f, 10.0f))
-					[
-						SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(EmberLineBrush.Get()) ]
-					]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(18.0f, 0.0f, 18.0f, 14.0f))
-					[
-						SNew(STextBlock)
-						.AutoWrapText(true)
-						.Justification(ETextJustify::Center)
-						.Text(FText::FromString(TEXT("Imagine any adventure and watch your AI Dungeon Master build a playable 3D realm around your vision — complete with tactical turn-based combat and freeform roleplay.")))
-						.Font(MakeSerifFont(11))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.84f, 0.78f, 1.0f)))
-					]
-
-					// Centerpiece Card: FORGE ADVENTURE
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(16.0f, 0.0f, 16.0f, 12.0f))
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
 						SNew(SBorder)
-						.BorderImage(LandingCardBrush.Get())
-						.Padding(FMargin(32.0f, 22.0f))
+						.BorderImage(ObsidianPanelBrush.Get())
+						.Padding(FMargin(14.0f, 6.0f))
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("INFINITY WORLD  ·  TACTICAL d20 + UNREAL ENGINE 5.9")))
+							.Font(MakeTitleFont(9, false))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&PillNormalButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnOpenApiKeyModalClicked)
+						[
+							SAssignNew(LandingApiKeyBtnText, STextBlock)
+							.Text(FText::FromString(TEXT("SETUP FREE GEMINI AI KEY (60s)")))
+							.Font(MakeHudFont(true, 9))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnToggleMusicClicked)
+						[
+							SAssignNew(LandingMusicText, STextBlock)
+							.Text(FText::FromString(TEXT("Music: ON")))
+							.Font(MakeHudFont(false, 9))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnToggleVoiceClicked)
+						[
+							SAssignNew(LandingVoiceText, STextBlock)
+							.Text(FText::FromString(TEXT("Voice: ON")))
+							.Font(MakeHudFont(false, 9))
+							.ColorAndOpacity(FSlateColor(IvoryText))
+						]
+					]
+				]
+
+				+ SVerticalBox::Slot().FillHeight(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(SBox)
+					.WidthOverride(680.0f)
+					[
+						SNew(SBorder)
+						.BorderImage(ShrineBackdropBrush.Get())
+						.Padding(FMargin(32.0f, 24.0f))
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+
+							// Gilded Emblem Crest + Title
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("BEGIN YOUR CUSTOM SAGA")))
-								.Font(MakeTitleFont(10, false))
-								.ColorAndOpacity(FSlateColor(GoldText))
-							]
-							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Enter the prompt of your dreams — the AI DM crafts the world")))
-								.Font(MakeHudFont(false, 11))
-								.ColorAndOpacity(FSlateColor(IvoryText))
-							]
-							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-							[
-								SNew(SBox).WidthOverride(340.0f).HeightOverride(48.0f)
+								SNew(SBorder)
+								.BorderImage(PortraitFrameBrush.Get())
+								.Padding(6.0f)
 								[
-									SNew(SButton)
-									.ButtonStyle(&PrimaryGoldButtonStyle)
-									.HAlign(HAlign_Center)
-									.VAlign(VAlign_Center)
-									.OnClicked(this, &SIWGameHudWidget::OnOpenForgeClicked)
+									SNew(SBox)
+									.WidthOverride(104.0f)
+									.HeightOverride(104.0f)
 									[
-										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("FORGE ADVENTURE")))
-										.Font(MakeTitleFont(14, true))
-										.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+										CrestBrush.IsValid()
+											? StaticCastSharedRef<SWidget>(SNew(SImage).Image(CrestBrush.Get()))
+											: StaticCastSharedRef<SWidget>(SNew(SSpacer))
 									]
 								]
 							]
-						]
-					]
-
-					// Rich Continue Last Adventure Card (when save exists)
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(16.0f, 0.0f, 16.0f, 12.0f))
-					[
-						SAssignNew(ContinueSaveBtn, SButton)
-						.ButtonStyle(&GhostButtonStyle)
-						.Visibility(EVisibility::Collapsed)
-						.OnClicked(this, &SIWGameHudWidget::OnContinueSavedClicked)
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
 							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot().AutoHeight()
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("INFINITE STORIES  ·  TACTICAL 3D TABLETOP")))
+								.Font(MakeTitleFont(9, false))
+								.ColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.74f, 0.38f, 0.98f)))
+							]
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("INFINITY WORLD")))
+								.Font(MakeTitleFont(38, true))
+								.ShadowOffset(FVector2D(2.0f, 2.0f))
+								.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.90f))
+								.ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.86f, 0.54f, 1.0f)))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(54.0f, 0.0f, 54.0f, 2.0f))
+							[
+								SNew(SBox).HeightOverride(2.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(100.0f, 0.0f, 100.0f, 10.0f))
+							[
+								SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(EmberLineBrush.Get()) ]
+							]
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(12.0f, 0.0f, 12.0f, 14.0f))
+							[
+								SNew(STextBlock)
+								.AutoWrapText(true)
+								.Justification(ETextJustify::Center)
+								.Text(FText::FromString(TEXT("Imagine any adventure and watch your AI Dungeon Master build a playable 3D realm around your vision — complete with tactical turn-based combat and freeform roleplay.")))
+								.Font(MakeSerifFont(11))
+								.ColorAndOpacity(FSlateColor(IvoryText))
+							]
+
+							// Centerpiece Card: FORGE ADVENTURE
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(8.0f, 0.0f, 8.0f, 12.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(CardSelectedBrush.Get())
+								.Padding(FMargin(24.0f, 16.0f))
 								[
-									SNew(STextBlock)
-									.Text(FText::FromString(TEXT("CONTINUE LAST ADVENTURE")))
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 3.0f))
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("BEGIN YOUR CUSTOM SAGA")))
+										.Font(MakeTitleFont(10, false))
+										.ColorAndOpacity(FSlateColor(GoldText))
+									]
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Enter the prompt of your dreams — the AI DM crafts the world")))
+										.Font(MakeHudFont(false, 11))
+										.ColorAndOpacity(FSlateColor(IvoryText))
+									]
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+									[
+										SNew(SBox).WidthOverride(340.0f).HeightOverride(48.0f)
+										[
+											SNew(SButton)
+											.ButtonStyle(&PrimaryGoldButtonStyle)
+											.HAlign(HAlign_Center)
+											.VAlign(VAlign_Center)
+											.OnClicked(this, &SIWGameHudWidget::OnOpenForgeClicked)
+											[
+												SNew(STextBlock)
+												.Text(FText::FromString(TEXT("FORGE ADVENTURE")))
+												.Font(MakeTitleFont(14, true))
+												.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+											]
+										]
+									]
+								]
+							]
+
+							// Rich Continue Last Adventure Card (when save exists)
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(8.0f, 0.0f, 8.0f, 10.0f))
+							[
+								SAssignNew(ContinueSaveBtn, SButton)
+								.ButtonStyle(&GhostButtonStyle)
+								.Visibility(EVisibility::Collapsed)
+								.OnClicked(this, &SIWGameHudWidget::OnContinueSavedClicked)
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+									[
+										SNew(SVerticalBox)
+										+ SVerticalBox::Slot().AutoHeight()
+										[
+											SNew(STextBlock)
+											.Text(FText::FromString(TEXT("CONTINUE LAST ADVENTURE")))
+											.Font(MakeHudFont(true, 9))
+											.ColorAndOpacity(FSlateColor(EmeraldText))
+										]
+										+ SVerticalBox::Slot().AutoHeight()
+										[
+											SAssignNew(LandingContinueSummaryText, STextBlock)
+											.Text(FText::FromString(TEXT("Resume your latest saved campaign")))
+											.Font(MakeHudFont(true, 11))
+											.ColorAndOpacity(FSlateColor(IvoryText))
+										]
+									]
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("▶ RESUME")))
+										.Font(MakeTitleFont(10, false))
+										.ColorAndOpacity(FSlateColor(EmeraldText))
+									]
+								]
+							]
+
+							// Sleek Single-Row Secondary Navigation Ribbon
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 2.0f, 0.0f, 12.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnOpenSavedGamesClicked)
+									[
+										SAssignNew(LandingSavedCountText, STextBlock)
+										.Text(FText::FromString(TEXT("Saved Games")))
+										.Font(MakeHudFont(true, 9))
+										.ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnOpenHeroVaultClicked)
+									[
+										SAssignNew(LandingVaultCountText, STextBlock)
+										.Text(FText::FromString(TEXT("Hero Vault")))
+										.Font(MakeHudFont(true, 9))
+										.ColorAndOpacity(FSlateColor(GoldText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnOpenRulesCodexClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Rules Codex")))
+										.Font(MakeHudFont(true, 9))
+										.ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+								[
+									SNew(SButton)
+									.ButtonStyle(&ArcaneActionButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Quick Crypt")))
+										.Font(MakeHudFont(true, 9))
+										.ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnTestVoiceClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("Test Voice")))
+										.Font(MakeHudFont(false, 9))
+										.ColorAndOpacity(FSlateColor(MutedText))
+									]
+								]
+							]
+
+							// Live Status Pill Footer
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+							[
+								SNew(SBorder)
+								.BorderImage(CardNormalBrush.Get())
+								.Padding(FMargin(14.0f, 5.0f))
+								[
+									SAssignNew(LandingHealthText, STextBlock)
+									.Text(FText::FromString(TEXT("● Connecting to AI Dungeon Master (:8787)...")))
 									.Font(MakeHudFont(true, 9))
-									.ColorAndOpacity(FSlateColor(EmeraldText))
-								]
-								+ SVerticalBox::Slot().AutoHeight()
-								[
-									SAssignNew(LandingContinueSummaryText, STextBlock)
-									.Text(FText::FromString(TEXT("Resume your latest saved campaign")))
-									.Font(MakeHudFont(true, 11))
-									.ColorAndOpacity(FSlateColor(IvoryText))
+									.ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.80f, 0.55f, 1.0f)))
 								]
 							]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("▶ RESUME")))
-								.Font(MakeTitleFont(10, false))
-								.ColorAndOpacity(FSlateColor(EmeraldText))
-							]
 						]
-					]
-
-					// Sleek Secondary Navigation Pill Bar (Saved Games, Hero Vault, Rules Codex, Quick Crypt, Test Voice)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 2.0f, 0.0f, 10.0f))
-					[
-						SNew(SWrapBox)
-						.UseAllottedSize(true)
-						.InnerSlotPadding(FVector2D(8.0f, 6.0f))
-						+ SWrapBox::Slot()
-						[
-							SNew(SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnOpenSavedGamesClicked)
-							[
-								SAssignNew(LandingSavedCountText, STextBlock)
-								.Text(FText::FromString(TEXT("Saved Games")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SWrapBox::Slot()
-						[
-							SNew(SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnOpenHeroVaultClicked)
-							[
-								SAssignNew(LandingVaultCountText, STextBlock)
-								.Text(FText::FromString(TEXT("Hero Vault")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(GoldText))
-							]
-						]
-						+ SWrapBox::Slot()
-						[
-							SNew(SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnOpenRulesCodexClicked)
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Rules Codex")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SWrapBox::Slot()
-						[
-							SNew(SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Quick Crypt (Offline)")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SWrapBox::Slot()
-						[
-							SNew(SButton)
-							.ButtonStyle(&GhostButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnTestVoiceClicked)
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Test Voice")))
-								.Font(MakeHudFont(false, 10))
-								.ColorAndOpacity(FSlateColor(MutedText))
-							]
-						]
-					]
-
-					// Live Status Footer
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-					[
-						SAssignNew(LandingHealthText, STextBlock)
-						.Text(FText::FromString(TEXT("● Connecting to AI Dungeon Master (:8787)...")))
-						.Font(MakeHudFont(false, 9))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.80f, 0.55f, 1.0f)))
 					]
 				]
 			]
@@ -1408,7 +1478,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						[
 							SAssignNew(SceneTitleText, STextBlock)
 							.Text(FText::FromString(TEXT("INFINITY WORLD")))
-							.Font(MakeTitleFont(13, true))
+							.Font(MakeTitleFont(14, true))
 							.ColorAndOpacity(FSlateColor(GoldText))
 						]
 						+ SVerticalBox::Slot().AutoHeight()
@@ -1462,22 +1532,29 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
 						SNew(SButton)
-						.ButtonStyle(&PillNormalButtonStyle)
+						.ButtonStyle(&ArcaneActionButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("World Map")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.85f, 0.98f, 1.0f)))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.90f, 1.00f, 1.0f)))
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
 						SAssignNew(TopCampBtn, SButton)
-						.ButtonStyle(&PillNormalButtonStyle)
+						.ButtonStyle(&EmeraldActionButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenCampClicked)
 						[
 							SAssignNew(TopCampBtnText, STextBlock)
 							.Text(FText::FromString(TEXT("Camp")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.72f, 0.40f, 1.0f)))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.0f, 0.0f))
+					[
+						SNew(SBox).WidthOverride(1.0f).HeightOverride(22.0f)
+						[
+							SNew(SBorder).BorderImage(GoldLineBrush.Get())
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
@@ -1487,37 +1564,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenCreatorClicked)
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("New Hero")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
-						]
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
-					[
-						SNew(SButton)
-						.ButtonStyle(&GhostButtonStyle)
-						.OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
-						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Reset Crypt")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
-						]
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
-					[
-						SNew(SButton)
-						.ButtonStyle(&GhostButtonStyle)
-						.OnClicked(this, &SIWGameHudWidget::OnBackToMainMenuClicked)
-						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Main Menu")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(MutedText))
-						]
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
-					[
-						SNew(SButton)
-						.ButtonStyle(&GhostButtonStyle)
-						.OnClicked(this, &SIWGameHudWidget::OnTestVoiceClicked)
-						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Test Voice")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
@@ -1541,7 +1588,7 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(GoldText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&GhostButtonStyle)
@@ -1550,6 +1597,16 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 							SAssignNew(VoiceToggleText, STextBlock)
 							.Text(FText::FromString(TEXT("Voice: ON")))
 							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnBackToMainMenuClicked)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Menu")))
+							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(MutedText))
 						]
 					]
 				]
@@ -1609,8 +1666,8 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 				.VAlign(VAlign_Top)
 				[
 					SNew(SBox)
-					.WidthOverride(254.0f)
-					.MaxDesiredHeight(310.0f)
+					.WidthOverride(272.0f)
+					.MaxDesiredHeight(400.0f)
 					[
 						SNew(SBorder)
 						.BorderImage(ObsidianPanelBrush.Get())
@@ -1619,33 +1676,37 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("PARTY & THREATS")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(GoldText))
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
-							[
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 								[
-									SAssignNew(PartyResourceHeaderText, STextBlock)
-									.Text(FText::FromString(TEXT("0 gp  ·  ★ 0 Insp")))
-									.Font(MakeHudFont(true, 9))
-									.ColorAndOpacity(FSlateColor(IvoryText))
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("PARTY ROSTER")))
+									.Font(MakeTitleFont(10, true))
+									.ColorAndOpacity(FSlateColor(GoldText))
 								]
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 								[
 									SNew(SButton)
-									.ButtonStyle(&GhostButtonStyle)
+									.ButtonStyle(&EmeraldActionButtonStyle)
 									.OnClicked(this, &SIWGameHudWidget::OnLongRestClicked)
 									[
 										SNew(STextBlock)
 										.Text(FText::FromString(TEXT("Long Rest")))
 										.Font(MakeHudFont(true, 8))
-										.ColorAndOpacity(FSlateColor(FLinearColor(0.65f, 0.88f, 0.98f, 1.0f)))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)))
 									]
 								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))
+							[
+								SAssignNew(PartyResourceHeaderText, STextBlock)
+								.Text(FText::FromString(TEXT("0 gp  ·  ★ 0 Insp")))
+								.Font(MakeHudFont(true, 9))
+								.ColorAndOpacity(FSlateColor(IvoryText))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+							[
+								SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
 							]
 							+ SVerticalBox::Slot().FillHeight(1.0f)
 							[
@@ -1710,88 +1771,16 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 				]
 			]
 
-			// ── Bottom Chronicle & Tactical Hotbar Dock ─────────────────────────
+			// ── Bottom 2-Column BG3 Chronicle & Tactical Command Bar ────────────
 			+ SVerticalBox::Slot()
 			.AutoHeight()
 			[
 				SNew(SBorder)
 				.BorderImage(ObsidianPanelBrush.Get())
-				.Padding(FMargin(12.0f, 8.0f))
+				.Padding(FMargin(14.0f, 10.0f))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 10.0f, 0.0f))
-						[
-							SNew(STextBlock)
-							.Text(FText::FromString(TEXT("CHRONICLE")))
-							.Font(MakeHudFont(true, 9))
-							.ColorAndOpacity(FSlateColor(GoldText))
-						]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
-						[
-							SAssignNew(LogFilterAllBtn, SButton)
-							.ButtonStyle(&PillSelectedButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("all")))
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("All"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
-						[
-							SAssignNew(LogFilterStoryBtn, SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("story")))
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Story"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 12.0f, 0.0f))
-						[
-							SAssignNew(LogFilterCombatBtn, SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("combat")))
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Combat"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
-							]
-						]
-						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-						[
-							SAssignNew(ActionEconomyBarText, STextBlock)
-							.Text(FText::FromString(TEXT("EXPLORATION · Free Movement")))
-							.Font(MakeHudFont(true, 9))
-							.ColorAndOpacity(FSlateColor(MutedText))
-						]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
-						[
-							SAssignNew(FleeCombatBtn, SButton)
-							.Visibility(EVisibility::Collapsed)
-							.ButtonStyle(&GhostButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnFleeCombatClicked)
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Flee Combat"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.96f, 0.56f, 0.48f, 1.0f)))
-							]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
-						[
-							SAssignNew(SkillsToggleBtn, SButton)
-							.ButtonStyle(&PillNormalButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnToggleSkillsDrawerClicked)
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Skills (d20)"))).Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
-							]
-						]
-					]
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(SBox)
-						.HeightOverride(114.0f)
-						[
-							SAssignNew(LogScrollBox, SScrollBox)
-						]
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 4.0f))
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
 					[
 						SAssignNew(SkillsDrawerRoot, SBorder)
 						.Visibility(EVisibility::Collapsed)
@@ -1846,68 +1835,255 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 							]
 						]
 					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 5.0f, 0.0f, 3.0f))
-					[
-						SAssignNew(ChoicesRowBox, SHorizontalBox)
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f, 0.0f, 6.0f))
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarAttackClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Attack"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.96f, 0.56f, 0.50f, 1.0f))) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarCastClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Cast Spell"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.78f, 0.98f, 1.0f))) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarInspectClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Inspect"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarInteractClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Interact"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarParleyClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Parley"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth()
-						[
-							SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarRestClicked)
-							[ SNew(STextBlock).Text(FText::FromString(TEXT("Short Rest"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.60f, 0.90f, 0.68f, 1.0f))) ]
-						]
-						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(12.0f, 0.0f, 0.0f, 0.0f))
-						[
-							SAssignNew(ClassAbilitiesRowBox, SHorizontalBox)
-						]
-					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+
+						// ── Left Column: DM Chronicle & Limitless Prompt ──
+						+ SHorizontalBox::Slot().FillWidth(0.47f)
 						[
-							SAssignNew(ActionInputBox, SEditableTextBox)
-							.Style(&DarkInputStyle)
-							.HintText(FText::FromString(TEXT("Describe any limitless action for the AI DM (Enter to send)...")))
-							.OnTextCommitted(this, &SIWGameHudWidget::OnActionTextCommitted)
-						]
-						+ SHorizontalBox::Slot().AutoWidth()
-						[
-							SNew(SButton)
-							.ButtonStyle(&PrimaryGoldButtonStyle)
-							.OnClicked(this, &SIWGameHudWidget::OnSendActionClicked)
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Act")))
-								.Font(MakeHudFont(true, 10))
-								.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("DM CHRONICLE")))
+									.Font(MakeTitleFont(10, true))
+									.ColorAndOpacity(FSlateColor(GoldText))
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SAssignNew(LogFilterAllBtn, SButton)
+									.ButtonStyle(&PillSelectedButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("all")))
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("All"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+								[
+									SAssignNew(LogFilterStoryBtn, SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("story")))
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Story"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SAssignNew(LogFilterCombatBtn, SButton)
+									.ButtonStyle(&PillNormalButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnSetLogFilter, FString(TEXT("combat")))
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Combat"))).Font(MakeHudFont(true, 8)).ColorAndOpacity(FSlateColor(IvoryText))
+									]
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f) [ SNew(SSpacer) ]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(SButton)
+									.ButtonStyle(&GhostButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnTestVoiceClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Test Voice")))
+										.Font(MakeHudFont(false, 8)).ColorAndOpacity(FSlateColor(MutedText))
+									]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+							[
+								SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SBox)
+								.HeightOverride(98.0f)
+								[
+									SAssignNew(LogScrollBox, SScrollBox)
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 4.0f, 0.0f, 4.0f))
+							[
+								SAssignNew(ChoicesRowBox, SHorizontalBox)
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+								[
+									SAssignNew(ActionInputBox, SEditableTextBox)
+									.Style(&DarkInputStyle)
+									.HintText(FText::FromString(TEXT("Describe any limitless action for the AI DM (Enter to act)...")))
+									.OnTextCommitted(this, &SIWGameHudWidget::OnActionTextCommitted)
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&PrimaryGoldButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnSendActionClicked)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("ACT ✦")))
+										.Font(MakeHudFont(true, 10))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+									]
+								]
+							]
+						]
+
+						// ── Vertical Gold/Ember Divider ─────────────────────
+						+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(10.0f, 2.0f))
+						[
+							SNew(SBox).WidthOverride(1.0f) [ SNew(SBorder).BorderImage(EmberLineBrush.Get()) ]
+						]
+
+						// ── Right Column: Active Hero Medallion + Tactical Deck ─
+						+ SHorizontalBox::Slot().FillWidth(0.53f)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 6.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 10.0f, 0.0f))
+								[
+									SNew(SBorder).BorderImage(PortraitFrameBrush.Get()).Padding(2.0f)
+									[
+										SNew(SBox).WidthOverride(42.0f).HeightOverride(42.0f)
+										[
+											SAssignNew(ActiveHeroPortraitImage, SImage)
+										]
+									]
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SAssignNew(ActiveHeroNameText, STextBlock)
+										.Text(FText::FromString(TEXT("Active Champion")))
+										.Font(MakeTitleFont(12, true))
+										.ColorAndOpacity(FSlateColor(GoldText))
+									]
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SAssignNew(ActiveHeroMetaText, STextBlock)
+										.Text(FText::FromString(TEXT("Explore freely or click tiles / targets")))
+										.Font(MakeHudFont(false, 9))
+										.ColorAndOpacity(FSlateColor(MutedText))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+								[
+									SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(7.0f, 4.0f))
+									[
+										SAssignNew(ActionPipText, STextBlock)
+										.Text(FText::FromString(TEXT("◆ ACTION")))
+										.Font(MakeHudFont(true, 8))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.45f, 0.92f, 0.62f, 1.0f)))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
+								[
+									SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(7.0f, 4.0f))
+									[
+										SAssignNew(BonusPipText, STextBlock)
+										.Text(FText::FromString(TEXT("▲ BONUS")))
+										.Font(MakeHudFont(true, 8))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.78f, 0.36f, 1.0f)))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
+								[
+									SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(7.0f, 4.0f))
+									[
+										SAssignNew(MovePipText, STextBlock)
+										.Text(FText::FromString(TEXT("➜ FREE")))
+										.Font(MakeHudFont(true, 8))
+										.ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.85f, 0.98f, 1.0f)))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+								[
+									SAssignNew(BottomEndTurnBtn, SButton)
+									.Visibility(EVisibility::Collapsed)
+									.ButtonStyle(&PrimaryGoldButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnEndTurnClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("End Turn")))
+										.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+									]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+								[
+									SAssignNew(FleeCombatBtn, SButton)
+									.Visibility(EVisibility::Collapsed)
+									.ButtonStyle(&CrimsonActionButtonStyle)
+									.OnClicked(this, &SIWGameHudWidget::OnFleeCombatClicked)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Flee")))
+										.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.80f, 0.78f, 1.0f)))
+									]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))
+							[
+								SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(GoldLineBrush.Get()) ]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&CrimsonActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarAttackClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Attack"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.78f, 0.75f, 1.0f))) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&ArcaneActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarCastClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Cast Spell"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.90f, 1.00f, 1.0f))) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarInspectClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Inspect"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarInteractClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Interact"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SNew(SButton).ButtonStyle(&PillNormalButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarParleyClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Parley"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText)) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
+								[
+									SAssignNew(SkillsToggleBtn, SButton).ButtonStyle(&VioletActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnToggleSkillsDrawerClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Skills (d20)"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.78f, 1.00f, 1.0f))) ]
+								]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[
+									SNew(SButton).ButtonStyle(&EmeraldActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnHotbarRestClicked)
+									[ SNew(STextBlock).Text(FText::FromString(TEXT("Short Rest"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.96f, 0.82f, 1.0f))) ]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("ABILITIES:")))
+									.Font(MakeTitleFont(8, false))
+									.ColorAndOpacity(FSlateColor(MutedText))
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SAssignNew(ClassAbilitiesRowBox, SHorizontalBox)
+								]
 							]
 						]
 					]
@@ -2109,10 +2285,15 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnReturnToAdventureClicked)
 								[ SNew(STextBlock).Text(FText::FromString(TEXT("Return to Adventure"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
 							]
+							+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnLoadSunkenCryptClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Reset Crypt"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.72f, 0.45f, 1.0f))) ]
+							]
 							+ SHorizontalBox::Slot().AutoWidth()
 							[
-								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
-								[ SNew(STextBlock).Text(FText::FromString(TEXT("Open World Map"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.85f, 0.98f, 1.0f))) ]
+								SNew(SButton).ButtonStyle(&ArcaneActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Open World Map"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.90f, 1.00f, 1.0f))) ]
 							]
 						]
 					]
@@ -2357,54 +2538,134 @@ void SIWGameHudWidget::RefreshAll()
 	{
 		PartyResourceHeaderText->SetText(FText::FromString(FString::Printf(TEXT("%d gp  ·  ★ %d Insp"), Bridge->PartyGold, Bridge->PartyInspiration)));
 	}
+	if (TopCampBtn.IsValid())
+	{
+		TopCampBtn->SetButtonStyle(Bridge->CurrentCombat.bActive ? &CrimsonActionButtonStyle : &EmeraldActionButtonStyle);
+	}
 	if (TopCampBtnText.IsValid())
 	{
 		TopCampBtnText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Flee Combat") : TEXT("Camp")));
+		TopCampBtnText->SetColorAndOpacity(FSlateColor(Bridge->CurrentCombat.bActive
+			? FLinearColor(0.98f, 0.80f, 0.78f, 1.0f)
+			: FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)));
 	}
 	if (FleeCombatBtn.IsValid())
 	{
 		FleeCombatBtn->SetVisibility(Bridge->CurrentCombat.bActive ? EVisibility::Visible : EVisibility::Collapsed);
 	}
-	if (ActionEconomyBarText.IsValid())
+	if (BottomEndTurnBtn.IsValid())
 	{
-		if (Bridge->CurrentCombat.bActive)
+		BottomEndTurnBtn->SetVisibility(Bridge->CurrentCombat.bActive ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (const FIWEntity* SelHero = Bridge->FindEntityById(Bridge->SelectedHeroId))
+	{
+		if (ActiveHeroPortraitImage.IsValid())
 		{
-			ActionEconomyBarText->SetText(FText::FromString(FString::Printf(
-				TEXT("ROUND %d  ·  %s  ·  %s  ·  Move %dft"),
-				FMath::Max(1, Bridge->CurrentCombat.Round),
-				Bridge->CurrentCombat.bActionAvailable ? TEXT("Action Ready") : TEXT("Action Used"),
-				Bridge->CurrentCombat.bBonusAvailable ? TEXT("Bonus Ready") : TEXT("Bonus Used"),
-				FMath::Max(0, Bridge->CurrentCombat.MovementLeft * 5))));
+			TSharedPtr<FSlateBrush> HeroBrush = GetOrCreateBrushForEntity(*SelHero);
+			ActiveHeroPortraitImage->SetImage(HeroBrush.IsValid() ? HeroBrush.Get() : FCoreStyle::Get().GetDefaultBrush());
 		}
-		else
+		if (ActiveHeroNameText.IsValid())
 		{
-			ActionEconomyBarText->SetText(FText::FromString(TEXT("EXPLORATION  ·  Free Movement  ·  Click tiles or enemies")));
+			ActiveHeroNameText->SetText(FText::FromString(SelHero->Name));
 		}
+		if (ActiveHeroMetaText.IsValid())
+		{
+			const FString Role = !SelHero->Archetype.IsEmpty() ? FormatDisplayLabel(SelHero->Archetype) : FormatDisplayLabel(SelHero->Faction);
+			ActiveHeroMetaText->SetText(FText::FromString(FString::Printf(
+				TEXT("Lv %d %s  ·  HP %d/%d  ·  AC %d"),
+				FMath::Max(1, SelHero->Level), *Role, SelHero->Hp, SelHero->MaxHp, SelHero->Defense)));
+		}
+	}
+	if (ActionPipText.IsValid())
+	{
+		const bool bAct = !Bridge->CurrentCombat.bActive || Bridge->CurrentCombat.bActionAvailable;
+		ActionPipText->SetText(FText::FromString(bAct ? TEXT("◆ ACTION") : TEXT("◇ USED")));
+		ActionPipText->SetColorAndOpacity(FSlateColor(bAct
+			? FLinearColor(0.45f, 0.92f, 0.62f, 1.0f)
+			: FLinearColor(0.48f, 0.50f, 0.56f, 1.0f)));
+	}
+	if (BonusPipText.IsValid())
+	{
+		const bool bBonus = !Bridge->CurrentCombat.bActive || Bridge->CurrentCombat.bBonusAvailable;
+		BonusPipText->SetText(FText::FromString(bBonus ? TEXT("▲ BONUS") : TEXT("△ USED")));
+		BonusPipText->SetColorAndOpacity(FSlateColor(bBonus
+			? FLinearColor(0.98f, 0.78f, 0.36f, 1.0f)
+			: FLinearColor(0.48f, 0.50f, 0.56f, 1.0f)));
+	}
+	if (MovePipText.IsValid())
+	{
+		MovePipText->SetText(FText::FromString(Bridge->CurrentCombat.bActive
+			? FString::Printf(TEXT("➜ %dft"), FMath::Max(0, Bridge->CurrentCombat.MovementLeft * 5))
+			: TEXT("➜ FREE")));
 	}
 
 	if (PartyListBox.IsValid())
 	{
 		PartyListBox->ClearChildren();
 
+		TArray<FIWEntity> PartyGroup;
+		TArray<FIWEntity> ThreatGroup;
 		for (const FIWEntity& Ent : Bridge->CurrentEntities)
 		{
-			const bool bFriendly = (Ent.Faction == TEXT("party") || Ent.Faction == TEXT("npc"));
+			if (Ent.Faction == TEXT("party"))
+			{
+				PartyGroup.Add(Ent);
+			}
+			else
+			{
+				ThreatGroup.Add(Ent);
+			}
+		}
+
+		TArray<FIWEntity> OrderedEntities;
+		OrderedEntities.Append(PartyGroup);
+		OrderedEntities.Append(ThreatGroup);
+
+		bool bAddedThreatDivider = false;
+		for (const FIWEntity& Ent : OrderedEntities)
+		{
+			const bool bIsParty = (Ent.Faction == TEXT("party"));
+			const bool bFriendly = (bIsParty || Ent.Faction == TEXT("npc"));
+			if (!bIsParty && !bAddedThreatDivider)
+			{
+				bAddedThreatDivider = true;
+				PartyListBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 6.0f, 0.0f, 2.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+					[
+						SNew(SBox).HeightOverride(1.0f) [ SNew(SBorder).BorderImage(EmberLineBrush.Get()) ]
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(TEXT("THREATS & NPCS")))
+						.Font(MakeTitleFont(9, false))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.56f, 0.50f, 1.0f)))
+					]
+				];
+			}
+
 			const bool bSelected = (Ent.Id == Bridge->SelectedHeroId);
 			const float Pct = Ent.MaxHp > 0 ? FMath::Clamp(static_cast<float>(Ent.Hp) / static_cast<float>(Ent.MaxHp), 0.0f, 1.0f) : 0.0f;
+			const int32 XpGoal = FMath::Max(1, Ent.Level) * 100;
+			const float XpPct = FMath::Clamp(static_cast<float>(Ent.Xp) / static_cast<float>(XpGoal), 0.0f, 1.0f);
 
 			const FLinearColor NameCol = Ent.Hp <= 0
 				? FLinearColor(0.45f, 0.45f, 0.45f, 1.0f)
-				: (bSelected ? FLinearColor(0.96f, 0.84f, 0.42f, 1.0f)
-					: (bFriendly ? FLinearColor(0.68f, 0.92f, 0.75f, 1.0f) : FLinearColor(0.96f, 0.50f, 0.48f, 1.0f)));
+				: (bSelected ? FLinearColor(0.98f, 0.86f, 0.44f, 1.0f)
+					: (bFriendly ? FLinearColor(0.72f, 0.94f, 0.78f, 1.0f) : FLinearColor(0.98f, 0.52f, 0.48f, 1.0f)));
 			const FLinearColor BarCol = bFriendly
-				? FLinearColor(0.20f, 0.78f, 0.42f, 1.0f)
-				: FLinearColor(0.86f, 0.22f, 0.20f, 1.0f);
+				? FLinearColor(0.22f, 0.80f, 0.44f, 1.0f)
+				: FLinearColor(0.88f, 0.24f, 0.22f, 1.0f);
 
 			const FString RoleRaw = !Ent.Archetype.IsEmpty() ? Ent.Archetype : (!Ent.TemplateName.IsEmpty() ? Ent.TemplateName : Ent.Faction);
-			const FString RoleLabel = FormatDisplayLabel(RoleRaw);
+			const FString RoleLabel = bIsParty
+				? FString::Printf(TEXT("Lv %d %s  ·  AC %d"), FMath::Max(1, Ent.Level), *FormatDisplayLabel(RoleRaw), Ent.Defense)
+				: FString::Printf(TEXT("Lv %d %s"), FMath::Max(1, Ent.Level), *FormatDisplayLabel(RoleRaw));
 			const FString CondLabel = Ent.Conditions.Num() > 0 ? FString::Printf(TEXT("  [%s]"), *FString::Join(Ent.Conditions, TEXT(", "))) : FString();
-			const FString HpText = FString::Printf(TEXT("Lv %d  HP %d/%d  ·  (%d, %d)%s"), FMath::Max(1, Ent.Level), Ent.Hp, Ent.MaxHp, Ent.X, Ent.Z, *CondLabel);
-			const bool bCanLevelUp = (Ent.Faction == TEXT("party") && Ent.Hp > 0 && Ent.Xp >= FMath::Max(1, Ent.Level) * 100);
+			const FString HpText = FString::Printf(TEXT("HP %d/%d  ·  (%d, %d)%s"), Ent.Hp, Ent.MaxHp, Ent.X, Ent.Z, *CondLabel);
+			const bool bCanLevelUp = (bIsParty && Ent.Hp > 0 && Ent.Xp >= XpGoal);
 
 			TSharedPtr<FSlateBrush> Portrait = GetOrCreateBrushForEntity(Ent);
 			TSharedRef<SHorizontalBox> CardRow = SNew(SHorizontalBox);
@@ -2413,16 +2674,17 @@ void SIWGameHudWidget::RefreshAll()
 			{
 				CardRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
 				[
-					SNew(SBox).WidthOverride(44.0f).HeightOverride(44.0f)
+					SNew(SBorder).BorderImage(PortraitFrameBrush.Get()).Padding(2.0f)
 					[
-						SNew(SImage).Image(Portrait.Get())
+						SNew(SBox).WidthOverride(44.0f).HeightOverride(44.0f)
+						[
+							SNew(SImage).Image(Portrait.Get())
+						]
 					]
 				];
 			}
 
-			CardRow->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center)
-			[
-				SNew(SVerticalBox)
+			TSharedRef<SVerticalBox> InfoStack = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(STextBlock)
@@ -2435,23 +2697,36 @@ void SIWGameHudWidget::RefreshAll()
 					SNew(STextBlock)
 					.Text(FText::FromString(RoleLabel))
 					.Font(MakeHudFont(false, 9))
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.68f, 0.72f, 0.80f, 1.0f)))
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.72f, 0.76f, 0.84f, 1.0f)))
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 3.0f))
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 3.0f, 0.0f, 2.0f))
 				[
-					SNew(SBox).HeightOverride(6.0f)
+					SNew(SBox).HeightOverride(7.0f)
 					[
 						SNew(SProgressBar).Percent(Pct).FillColorAndOpacity(BarCol)
 					]
-				]
-				+ SVerticalBox::Slot().AutoHeight()
+				];
+
+			if (bIsParty)
+			{
+				InfoStack->AddSlot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(HpText))
-					.Font(MakeHudFont(false, 9))
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.80f, 0.88f, 1.0f)))
-				]
+					SNew(SBox).HeightOverride(3.0f)
+					[
+						SNew(SProgressBar).Percent(XpPct).FillColorAndOpacity(FLinearColor(0.92f, 0.74f, 0.28f, 0.90f))
+					]
+				];
+			}
+
+			InfoStack->AddSlot().AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(HpText))
+				.Font(MakeHudFont(false, 9))
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.82f, 0.90f, 1.0f)))
 			];
+
+			CardRow->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center)[ InfoStack ];
 
 			TSharedRef<SVerticalBox> OuterCardBox = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
@@ -2480,12 +2755,16 @@ void SIWGameHudWidget::RefreshAll()
 				];
 			}
 
+			const FSlateBrush* CardBrush = bSelected
+				? CardSelectedBrush.Get()
+				: (!bFriendly ? ThreatCardBrush.Get() : CardNormalBrush.Get());
+
 			PartyListBox->AddSlot()
 				.AutoHeight()
 				.Padding(FMargin(0.0f, 3.0f))
 				[
 					SNew(SBorder)
-					.BorderImage(bSelected ? CardSelectedBrush.Get() : CardNormalBrush.Get())
+					.BorderImage(CardBrush)
 					.Padding(6.0f)
 					[
 						OuterCardBox
@@ -4750,7 +5029,7 @@ FReply SIWGameHudWidget::OnToggleSkillsDrawerClicked()
 	}
 	if (SkillsToggleBtn.IsValid())
 	{
-		SkillsToggleBtn->SetButtonStyle(bSkillsDrawerOpen ? &PillSelectedButtonStyle : &PillNormalButtonStyle);
+		SkillsToggleBtn->SetButtonStyle(bSkillsDrawerOpen ? &PillSelectedButtonStyle : &VioletActionButtonStyle);
 	}
 	if (bSkillsDrawerOpen)
 	{
@@ -4775,7 +5054,7 @@ FReply SIWGameHudWidget::OnRollSkillClicked(FString SkillName, FString ActionTem
 		Bridge->RollSkillCheck(SkillName, ActionTemplate);
 		bSkillsDrawerOpen = false;
 		if (SkillsDrawerRoot.IsValid()) SkillsDrawerRoot->SetVisibility(EVisibility::Collapsed);
-		if (SkillsToggleBtn.IsValid()) SkillsToggleBtn->SetButtonStyle(&PillNormalButtonStyle);
+		if (SkillsToggleBtn.IsValid()) SkillsToggleBtn->SetButtonStyle(&VioletActionButtonStyle);
 		RefreshAll();
 	}
 	return FReply::Handled();

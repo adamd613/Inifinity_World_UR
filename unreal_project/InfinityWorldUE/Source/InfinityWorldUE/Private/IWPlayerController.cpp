@@ -62,7 +62,7 @@ void AIWPlayerController::BeginPlay()
 				TWeakObjectPtr<AIWPlayerController> WeakThis(this);
 				TWeakObjectPtr<UIWGameBridgeSubsystem> WeakBridge(Bridge);
 
-				FTimerHandle T1, T2, T3, T4, T5, T6;
+				FTimerHandle T1, T2, T3, T4, T5, T6, T7, T8;
 				GetWorldTimerManager().SetTimer(T1, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_01_Landing.png");
@@ -114,11 +114,26 @@ void AIWPlayerController::BeginPlay()
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
 				}), 9.0f, false);
 
-				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([]()
+				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([WeakThis]()
+				{
+					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
+					{
+						WeakThis->HudWidget->SetHudMode(EIWHudMode::CampSanctuary);
+					}
+				}), 9.8f, false);
+
+				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
+				{
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Camp.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
+				}), 10.8f, false);
+
+				GetWorldTimerManager().SetTimer(T8, FTimerDelegate::CreateLambda([]()
 				{
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
 					FPlatformMisc::RequestExit(false);
-				}), 10.5f, false);
+				}), 12.2f, false);
 			}
 		}
 	}

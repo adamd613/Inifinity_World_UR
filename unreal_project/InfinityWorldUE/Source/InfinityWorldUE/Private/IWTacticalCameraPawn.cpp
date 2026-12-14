@@ -69,14 +69,14 @@ void AIWTacticalCameraPawn::Tick(float DeltaTime)
 	if (bAutoOrbitDiorama)
 	{
 		LandingSwayTime += DeltaTime;
-		const FVector TargetLoc(60.0f, 0.0f, 155.0f);
+		const FVector TargetLoc(60.0f, 0.0f, 185.0f);
 		SetActorLocation(FMath::VInterpTo(GetActorLocation(), TargetLoc, DeltaTime, 3.0f));
 
-		TargetArmLength = 540.0f;
+		TargetArmLength = 720.0f;
 		SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetArmLength, DeltaTime, 3.5f);
 
-		const float SwayYaw = FMath::Sin(LandingSwayTime * 0.24f) * 2.2f;
-		const float SwayPitch = -9.0f + FMath::Sin(LandingSwayTime * 0.18f) * 0.8f;
+		const float SwayYaw = -22.0f + FMath::Sin(LandingSwayTime * 0.22f) * 3.5f;
+		const float SwayPitch = -24.0f + FMath::Sin(LandingSwayTime * 0.16f) * 1.2f;
 		const FRotator CurRot = SpringArm->GetRelativeRotation();
 		SpringArm->SetRelativeRotation(FMath::RInterpTo(CurRot, FRotator(SwayPitch, SwayYaw, 0.0f), DeltaTime, 3.5f));
 		return;

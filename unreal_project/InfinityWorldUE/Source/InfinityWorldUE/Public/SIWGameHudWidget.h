@@ -109,6 +109,17 @@ private:
 	TSharedPtr<FSlateRoundedBoxBrush> PillSelHoverBrush;
 	TSharedPtr<FSlateRoundedBoxBrush> GhostBtnBrush;
 	TSharedPtr<FSlateRoundedBoxBrush> GhostBtnHoverBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> CrimsonBtnNormBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> CrimsonBtnHoverBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> ArcaneBtnNormBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> ArcaneBtnHoverBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> EmeraldBtnNormBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> EmeraldBtnHoverBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> VioletBtnNormBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> VioletBtnHoverBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> ThreatCardBrush;
+	TSharedPtr<FSlateRoundedBoxBrush> ShrineBackdropBrush;
+	TSharedPtr<FSlateColorBrush> SoftVeilBrush;
 	TSharedPtr<FSlateColorBrush> LandingVeilBrush;
 	TSharedPtr<FSlateColorBrush> GoldLineBrush;
 	TSharedPtr<FSlateColorBrush> EmberLineBrush;
@@ -121,6 +132,10 @@ private:
 	FButtonStyle PillNormalButtonStyle;
 	FButtonStyle PillSelectedButtonStyle;
 	FButtonStyle GhostButtonStyle;
+	FButtonStyle CrimsonActionButtonStyle;
+	FButtonStyle ArcaneActionButtonStyle;
+	FButtonStyle EmeraldActionButtonStyle;
+	FButtonStyle VioletActionButtonStyle;
 	FButtonStyle CardButtonStyle;
 	FEditableTextBoxStyle DarkInputStyle;
 
@@ -202,6 +217,13 @@ private:
 	TSharedPtr<STextBlock> TopCampBtnText;
 	TSharedPtr<STextBlock> ActionEconomyBarText;
 	TSharedPtr<SWidget> FleeCombatBtn;
+	TSharedPtr<SImage> ActiveHeroPortraitImage;
+	TSharedPtr<STextBlock> ActiveHeroNameText;
+	TSharedPtr<STextBlock> ActiveHeroMetaText;
+	TSharedPtr<STextBlock> ActionPipText;
+	TSharedPtr<STextBlock> BonusPipText;
+	TSharedPtr<STextBlock> MovePipText;
+	TSharedPtr<SWidget> BottomEndTurnBtn;
 	TSharedPtr<SVerticalBox> PartyListBox;
 	TSharedPtr<SScrollBox> LogScrollBox;
 	TSharedPtr<SButton> LogFilterAllBtn;
