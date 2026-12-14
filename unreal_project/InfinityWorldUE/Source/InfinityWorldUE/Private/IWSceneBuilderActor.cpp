@@ -1,6 +1,7 @@
 #include "IWSceneBuilderActor.h"
 #include "InfinityWorldUE.h"
 #include "IWGameBridgeSubsystem.h"
+#include "IWCharacterAnimInstance.h"
 #include "IWTacticalCameraPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -16,6 +17,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -170,7 +172,7 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 		EntityMoveTargets.Remove(DoneId);
 	}
 
-	// Procedural character breathing, walking stride, floating hover & combat action animations
+	// Skeletal locomotion state + procedural fallback motion for unrigged props
 	for (TPair<FString, FIWEntityAnimState>& Pair : EntityAnimStates)
 	{
 		FIWEntityAnimState& State = Pair.Value;
@@ -180,6 +182,22 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 		FVector OffsetPos = FVector::ZeroVector;
 		FRotator OffsetRot = FRotator::ZeroRotator;
 		FVector ScaleMult = FVector::OneVector;
+
+		if (State.bHasSkeletalAnim && State.AnimInstance.IsValid())
+		{
+			if (bIsMoving != State.bWasMoving)
+			{
+				State.AnimInstance->SetMoving(bIsMoving, 280.0f);
+				State.bWasMoving = bIsMoving;
+			}
+			// Keep skeletal feet firmly planted; only add subtle airborne hover for flying monsters
+			if (State.bFloating)
+			{
+				OffsetPos.Z += 12.0f + FMath::Sin(AnimClock * 2.2f + State.PhaseOffset) * 7.0f;
+			}
+			State.VisualComp->SetRelativeLocation(State.BaseLocation + OffsetPos);
+			continue;
+		}
 
 		if (bIsMoving)
 		{
@@ -318,7 +336,14 @@ void AIWSceneBuilderActor::HandleEntitiesUpdated(const TArray<FIWEntity>& Entiti
 			ActiveSelectedHeroId = Bridge->SelectedHeroId;
 			if (!Bridge->CurrentScene.Id.IsEmpty())
 			{
-				BuildFromBlueprint(Bridge->CurrentScene, Entities);
+				if (CachedBlueprint.Id == Bridge->CurrentScene.Id && EntityRoots.Num() > 0)
+				{
+					SyncEntitiesInPlace(Entities);
+				}
+				else
+				{
+					BuildFromBlueprint(Bridge->CurrentScene, Entities);
+				}
 			}
 		}
 	}
@@ -369,6 +394,24 @@ void AIWSceneBuilderActor::HandleEntityActionTriggered(const FString& EntityId, 
 				Root->SetRelativeRotation(FRotator(0.0f, Delta.Rotation().Yaw, 0.0f));
 			}
 		}
+	}
+
+	FString MappedAction = ActionType.ToLower();
+	if (MappedAction == TEXT("attack"))
+	{
+		for (const FIWEntity& Ent : CachedEntities)
+		{
+			if (Ent.Id == EntityId && Ent.Archetype.ToLower() == TEXT("ranger"))
+			{
+				MappedAction = TEXT("bow");
+				break;
+			}
+		}
+	}
+
+	if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
+	{
+		State->AnimInstance->TriggerAction(MappedAction);
 	}
 
 	State->ActionType = ActionType;
@@ -998,91 +1041,197 @@ void AIWSceneBuilderActor::SpawnLights(const FIWSceneBlueprint& Blueprint)
 	SpawnedComponents.Add(FillLight);
 }
 
-void AIWSceneBuilderActor::SpawnEntities(const FIWSceneBlueprint& Blueprint, const TArray<FIWEntity>& Entities)
+const TMap<FName, UAnimSequence*>& AIWSceneBuilderActor::FindAnimationsForSkeleton(USkeleton* Skel)
 {
-	for (const FIWEntity& Ent : Entities)
+	static const TMap<FName, UAnimSequence*> EmptyMap;
+	if (!Skel) return EmptyMap;
+
+	if (const TMap<FName, UAnimSequence*>* Cached = SkeletonClipCache.Find(Skel))
 	{
-		if (Ent.Hp <= 0) continue;
+		return *Cached;
+	}
 
-		const int32 Elev = GetElevationAt(Blueprint, Ent.X, Ent.Z);
-		const FVector Pos = CellToWorld(static_cast<float>(Ent.X), static_cast<float>(Ent.Z), static_cast<float>(Elev));
+	TMap<FName, UAnimSequence*>& ClipMap = SkeletonClipCache.Add(Skel);
+	FAssetRegistryModule& AssetRegMod = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+	TArray<FAssetData> AnimAssets;
+	FARFilter Filter;
+	Filter.PackagePaths.Add(TEXT("/Game/InfinityWorld/Assets"));
+	Filter.PackagePaths.Add(TEXT("/Game/InfinityWorld/LegacyBlenderKit"));
+	Filter.bRecursivePaths = true;
+	Filter.ClassPaths.Add(UAnimSequence::StaticClass()->GetClassPathName());
+	AssetRegMod.Get().GetAssets(Filter, AnimAssets);
 
-		USceneComponent* EntityRoot = NewObject<USceneComponent>(this);
-		EntityRoot->SetupAttachment(SceneRoot);
-		EntityRoot->RegisterComponent();
-		EntityRoot->SetRelativeLocation(Pos);
-		SpawnedComponents.Add(EntityRoot);
-		EntityRoots.Add(Ent.Id, EntityRoot);
-
-		USkeletalMesh* FoundSkel = nullptr;
-		UStaticMesh* FoundStatic = nullptr;
-		float ScaleMult = 1.0f;
-
-		if ((Ent.Faction == TEXT("party") || Ent.Faction == TEXT("npc") || Ent.bIsNpc) && CharacterDataTable)
+	for (const FAssetData& Data : AnimAssets)
+	{
+		if (UAnimSequence* Seq = Cast<UAnimSequence>(Data.GetAsset()))
 		{
-			if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
-			{
-				// Prefer the 10 skeletal humanoid bodies for rich NPC variety (falls back to DT_Characters)
-				static const TCHAR* NpcRigBodies[] = {
-					TEXT("humanoid_average"),
-					TEXT("humanoid_fem_average"),
-					TEXT("humanoid_robed"),
-					TEXT("humanoid_fem_robed"),
-					TEXT("humanoid_slender"),
-					TEXT("humanoid_fem_slender"),
-					TEXT("humanoid_bulky"),
-					TEXT("humanoid_androgynous_average"),
-					TEXT("humanoid_androgynous_robed"),
-					TEXT("humanoid_fem_bulky")
-				};
-				const uint32 Hash = GetTypeHash(Ent.Id + Ent.Name);
-				const FString RigName = NpcRigBodies[Hash % UE_ARRAY_COUNT(NpcRigBodies)];
-				const FString RigPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/characters/Humanoid_%s.Humanoid_%s"), *RigName, *RigName);
-				FoundSkel = Cast<USkeletalMesh>(StaticLoadObject(USkeletalMesh::StaticClass(), nullptr, *RigPath));
-			}
+			if (Seq->GetSkeleton() != Skel) continue;
 
-			if (!FoundSkel && !FoundStatic)
-			{
-				TArray<FName> CandidateKeys;
-				if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
-				{
-					CandidateKeys.Add(ResolveHumanoidMeshIdForNpc(Ent));
-				}
-				else
-				{
-					CandidateKeys.Add(FName(*Ent.Id));
-					if (!Ent.Archetype.IsEmpty())
-					{
-						CandidateKeys.Add(FName(*Ent.Archetype));
-						const FName Mapped = ResolveCompanionRowForArchetype(Ent.Archetype);
-						if (!Mapped.IsNone()) CandidateKeys.Add(Mapped);
-					}
-					CandidateKeys.Add(FName(TEXT("brannoc_ironvow")));
-				}
+			const FString Lower = Data.AssetName.ToString().ToLower();
+			FName CanonicalKey = NAME_None;
+			if (Lower.Contains(TEXT("idle_glance"))) CanonicalKey = FName(TEXT("idle_glance"));
+			else if (Lower.Contains(TEXT("idle_shift"))) CanonicalKey = FName(TEXT("idle_shift"));
+			else if (Lower.Contains(TEXT("idle"))) CanonicalKey = FName(TEXT("idle"));
+			else if (Lower.Contains(TEXT("walk"))) CanonicalKey = FName(TEXT("walk"));
+			else if (Lower.Contains(TEXT("run"))) CanonicalKey = FName(TEXT("run"));
+			else if (Lower.Contains(TEXT("attack_melee")) || Lower.Contains(TEXT("attack"))) CanonicalKey = FName(TEXT("attack_melee"));
+			else if (Lower.Contains(TEXT("cast_spell")) || Lower.Contains(TEXT("cast"))) CanonicalKey = FName(TEXT("cast_spell"));
+			else if (Lower.Contains(TEXT("shoot_bow")) || Lower.Contains(TEXT("bow"))) CanonicalKey = FName(TEXT("shoot_bow"));
+			else if (Lower.Contains(TEXT("interact"))) CanonicalKey = FName(TEXT("interact"));
+			else if (Lower.Contains(TEXT("hit_flinch")) || Lower.Contains(TEXT("flinch"))) CanonicalKey = FName(TEXT("hit_flinch"));
+			else if (Lower.Contains(TEXT("downed")) || Lower.Contains(TEXT("death"))) CanonicalKey = FName(TEXT("downed"));
 
-				for (const FName& Key : CandidateKeys)
-				{
-					if (const FIWCharacterAssetRow* Row = CharacterDataTable->FindRow<FIWCharacterAssetRow>(Key, TEXT("CharLookup")))
-					{
-						if (Row->ReviewStatus == TEXT("inserted") && !Row->SkeletalMesh.IsNull())
-						{
-							FoundSkel = Row->SkeletalMesh.LoadSynchronous();
-							if (!FoundSkel)
-							{
-								FoundStatic = Cast<UStaticMesh>(Row->SkeletalMesh.ToSoftObjectPath().TryLoad());
-							}
-							if (FoundSkel || FoundStatic) break;
-						}
-					}
-				}
+			if (!CanonicalKey.IsNone() && !ClipMap.Contains(CanonicalKey))
+			{
+				ClipMap.Add(CanonicalKey, Seq);
 			}
 		}
-		else
+	}
+
+	return ClipMap;
+}
+
+void AIWSceneBuilderActor::AttachEquipmentAndRaceVisuals(USkeletalMeshComponent* SkelComp, const FIWEntity& Ent, bool bIsLegacyHumanoid)
+{
+	if (!SkelComp || !bIsLegacyHumanoid) return;
+
+	auto AttachSocketMesh = [this, SkelComp](const FString& AssetName, const FName& SocketName)
+	{
+		if (AssetName.IsEmpty() || SkelComp->GetBoneIndex(SocketName) == INDEX_NONE) return;
+		const FString MeshPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/weapons/%s.%s"), *AssetName, *AssetName);
+		if (UStaticMesh* AttachMesh = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *MeshPath)))
 		{
-			const FString SearchTemplate = !Ent.TemplateName.IsEmpty() ? Ent.TemplateName : Ent.Id;
-			if (CreatureDataTable && !SearchTemplate.IsEmpty())
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetStaticMesh(AttachMesh);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			Comp->RegisterComponent();
+			Comp->AttachToComponent(SkelComp, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+			Comp->SetRelativeScale3D(FVector(1.38f));
+			SpawnedComponents.Add(Comp);
+		}
+	};
+
+	const FString Arch = Ent.Archetype.ToLower();
+	const FString Race = Ent.Race.ToLower();
+	const uint32 Hash = GetTypeHash(Ent.Id + Ent.Name);
+
+	// 1. Hand Weapons & Offhand Gear
+	if (Arch == TEXT("vanguard") || Ent.Name.ToLower().Contains(TEXT("guard")))
+	{
+		AttachSocketMesh(TEXT("weapon_sword"), FName(TEXT("Hand_R")));
+		AttachSocketMesh(TEXT("weapon_shield"), FName(TEXT("Hand_L")));
+	}
+	else if (Arch == TEXT("shadowblade"))
+	{
+		AttachSocketMesh(TEXT("weapon_dagger"), FName(TEXT("Hand_R")));
+		AttachSocketMesh(TEXT("weapon_dagger"), FName(TEXT("Hand_L")));
+	}
+	else if (Arch == TEXT("arcanist") || Arch == TEXT("warlock") || Ent.Name.ToLower().Contains(TEXT("mage")))
+	{
+		AttachSocketMesh(TEXT("weapon_staff"), FName(TEXT("Hand_R")));
+		AttachSocketMesh(TEXT("weapon_grimoire"), FName(TEXT("Hand_L")));
+	}
+	else if (Arch == TEXT("warden"))
+	{
+		AttachSocketMesh(TEXT("weapon_hammer"), FName(TEXT("Hand_R")));
+		AttachSocketMesh(TEXT("weapon_shield"), FName(TEXT("Hand_L")));
+	}
+	else if (Arch == TEXT("ranger"))
+	{
+		AttachSocketMesh(TEXT("weapon_bow"), FName(TEXT("Hand_L")));
+	}
+	else if (Arch == TEXT("bard"))
+	{
+		AttachSocketMesh(TEXT("weapon_lute"), FName(TEXT("Hand_L")));
+	}
+	else if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
+	{
+		static const TCHAR* NpcItems[] = { TEXT(""), TEXT("weapon_chalice"), TEXT("weapon_grimoire"), TEXT("weapon_staff"), TEXT("weapon_dagger") };
+		AttachSocketMesh(NpcItems[Hash % UE_ARRAY_COUNT(NpcItems)], FName(TEXT("Hand_R")));
+	}
+
+	// 2. Racial Anatomy & Headgear/Hair
+	if (Race.Contains(TEXT("elf"))) AttachSocketMesh(TEXT("race_ears_elf"), FName(TEXT("Head")));
+	else if (Race.Contains(TEXT("dwarf"))) AttachSocketMesh(TEXT("race_beard_dwarf"), FName(TEXT("Head")));
+	else if (Race.Contains(TEXT("orc"))) AttachSocketMesh(TEXT("race_tusks_orc"), FName(TEXT("Head")));
+	else if (Race.Contains(TEXT("dragon"))) AttachSocketMesh(TEXT("race_snout_dragonborn"), FName(TEXT("Head")));
+	else if (Race.Contains(TEXT("tiefling"))) AttachSocketMesh(TEXT("hg_horns"), FName(TEXT("Head")));
+
+	static const TCHAR* HeadVariants[] = { TEXT("hair_short"), TEXT("hair_long"), TEXT("hair_braided"), TEXT("hg_hood"), TEXT("hg_helm"), TEXT("hg_feather_beret") };
+	AttachSocketMesh(HeadVariants[(Hash >> 2) % UE_ARRAY_COUNT(HeadVariants)], FName(TEXT("Head")));
+
+	// 3. Back Cloak / Pack
+	if (Hash % 2 == 0)
+	{
+		AttachSocketMesh(TEXT("back_cape"), FName(TEXT("Spine_Upper")));
+	}
+}
+
+void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint, const FIWEntity& Ent)
+{
+	if (Ent.Hp <= 0) return;
+
+	const int32 Elev = GetElevationAt(Blueprint, Ent.X, Ent.Z);
+	const FVector Pos = CellToWorld(static_cast<float>(Ent.X), static_cast<float>(Ent.Z), static_cast<float>(Elev));
+
+	USceneComponent* EntityRoot = NewObject<USceneComponent>(this);
+	EntityRoot->SetupAttachment(SceneRoot);
+	EntityRoot->RegisterComponent();
+	EntityRoot->SetRelativeLocation(Pos);
+	SpawnedComponents.Add(EntityRoot);
+	EntityRoots.Add(Ent.Id, EntityRoot);
+
+	USkeletalMesh* FoundSkel = nullptr;
+	UStaticMesh* FoundStatic = nullptr;
+	float ScaleMult = 1.0f;
+	bool bIsLegacyHumanoid = false;
+
+	if ((Ent.Faction == TEXT("party") || Ent.Faction == TEXT("npc") || Ent.bIsNpc) && CharacterDataTable)
+	{
+		if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
+		{
+			static const TCHAR* NpcRigBodies[] = {
+				TEXT("humanoid_average"),
+				TEXT("humanoid_fem_average"),
+				TEXT("humanoid_robed"),
+				TEXT("humanoid_fem_robed"),
+				TEXT("humanoid_slender"),
+				TEXT("humanoid_fem_slender"),
+				TEXT("humanoid_bulky"),
+				TEXT("humanoid_androgynous_average"),
+				TEXT("humanoid_androgynous_robed"),
+				TEXT("humanoid_fem_bulky")
+			};
+			const uint32 Hash = GetTypeHash(Ent.Id + Ent.Name);
+			const FString RigName = NpcRigBodies[Hash % UE_ARRAY_COUNT(NpcRigBodies)];
+			const FString RigPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/characters/Humanoid_%s.Humanoid_%s"), *RigName, *RigName);
+			FoundSkel = Cast<USkeletalMesh>(StaticLoadObject(USkeletalMesh::StaticClass(), nullptr, *RigPath));
+			bIsLegacyHumanoid = (FoundSkel != nullptr);
+		}
+
+		if (!FoundSkel && !FoundStatic)
+		{
+			TArray<FName> CandidateKeys;
+			if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
 			{
-				if (const FIWCreatureAssetRow* Row = CreatureDataTable->FindRow<FIWCreatureAssetRow>(FName(*SearchTemplate), TEXT("CreatureLookup")))
+				CandidateKeys.Add(ResolveHumanoidMeshIdForNpc(Ent));
+			}
+			else
+			{
+				CandidateKeys.Add(FName(*Ent.Id));
+				if (!Ent.Archetype.IsEmpty())
+				{
+					CandidateKeys.Add(FName(*Ent.Archetype));
+					const FName Mapped = ResolveCompanionRowForArchetype(Ent.Archetype);
+					if (!Mapped.IsNone()) CandidateKeys.Add(Mapped);
+				}
+				CandidateKeys.Add(FName(TEXT("brannoc_ironvow")));
+			}
+
+			for (const FName& Key : CandidateKeys)
+			{
+				if (const FIWCharacterAssetRow* Row = CharacterDataTable->FindRow<FIWCharacterAssetRow>(Key, TEXT("CharLookup")))
 				{
 					if (Row->ReviewStatus == TEXT("inserted") && !Row->SkeletalMesh.IsNull())
 					{
@@ -1091,148 +1240,218 @@ void AIWSceneBuilderActor::SpawnEntities(const FIWSceneBlueprint& Blueprint, con
 						{
 							FoundStatic = Cast<UStaticMesh>(Row->SkeletalMesh.ToSoftObjectPath().TryLoad());
 						}
-						ScaleMult = Row->ScaleMultiplier;
+						if (FoundSkel || FoundStatic) break;
 					}
 				}
 			}
-
-			// Humanoid enemies (cultists, knights, vampires) map to custom dark-fantasy character meshes
-			if (!FoundSkel && !FoundStatic && CharacterDataTable)
-			{
-				const FName HumanoidKey = ResolveHumanoidMeshIdForEnemy(SearchTemplate);
-				if (!HumanoidKey.IsNone())
-				{
-					if (const FIWCharacterAssetRow* Row = CharacterDataTable->FindRow<FIWCharacterAssetRow>(HumanoidKey, TEXT("HumanoidEnemyLookup")))
-					{
-						if (!Row->SkeletalMesh.IsNull())
-						{
-							FoundSkel = Row->SkeletalMesh.LoadSynchronous();
-							if (!FoundSkel)
-							{
-								FoundStatic = Cast<UStaticMesh>(Row->SkeletalMesh.ToSoftObjectPath().TryLoad());
-							}
-						}
-					}
-				}
-			}
-
-			// All remaining monsters map directly to PascalCase LegacyBlenderKit SkeletalMeshes (zero gray cylinders)
-			if (!FoundSkel && !FoundStatic)
-			{
-				const FString LegacyMeshName = ResolveLegacyCreatureMeshName(SearchTemplate);
-				const FString LegacyPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/creatures/%s.%s"), *LegacyMeshName, *LegacyMeshName);
-				FoundSkel = Cast<USkeletalMesh>(StaticLoadObject(USkeletalMesh::StaticClass(), nullptr, *LegacyPath));
-				if (!FoundSkel)
-				{
-					FoundStatic = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *LegacyPath));
-				}
-			}
 		}
-
-		USceneComponent* VisualRoot = nullptr;
-		if (FoundSkel)
-		{
-			USkeletalMeshComponent* SkelComp = NewObject<USkeletalMeshComponent>(this);
-			SkelComp->SetSkeletalMesh(FoundSkel);
-			SkelComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-			SkelComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-			SkelComp->SetupAttachment(EntityRoot);
-			SkelComp->RegisterComponent();
-			SkelComp->SetRelativeScale3D(FVector(ScaleMult));
-
-			if (USkeleton* Skel = FoundSkel->GetSkeleton())
-			{
-				FAssetRegistryModule& AssetRegMod = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
-				TArray<FAssetData> AnimAssets;
-				FARFilter Filter;
-				Filter.PackagePaths.Add(TEXT("/Game/InfinityWorld/LegacyBlenderKit"));
-				Filter.bRecursivePaths = true;
-				Filter.ClassPaths.Add(UAnimSequence::StaticClass()->GetClassPathName());
-				AssetRegMod.Get().GetAssets(Filter, AnimAssets);
-
-				UAnimSequence* BestAnim = nullptr;
-				for (const FAssetData& Data : AnimAssets)
-				{
-					if (UAnimSequence* Seq = Cast<UAnimSequence>(Data.GetAsset()))
-					{
-						if (Seq->GetSkeleton() == Skel)
-						{
-							BestAnim = Seq;
-							if (Data.AssetName.ToString().ToLower().Contains(TEXT("idle")))
-							{
-								break;
-							}
-						}
-					}
-				}
-				if (BestAnim)
-				{
-					SkelComp->PlayAnimation(BestAnim, true);
-				}
-			}
-
-			SpawnedComponents.Add(SkelComp);
-			VisualRoot = SkelComp;
-		}
-		else if (FoundStatic)
-		{
-			UStaticMeshComponent* StaticComp = NewObject<UStaticMeshComponent>(this);
-			StaticComp->SetStaticMesh(FoundStatic);
-			StaticComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-			StaticComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-			StaticComp->SetupAttachment(EntityRoot);
-			StaticComp->RegisterComponent();
-			StaticComp->SetRelativeScale3D(FVector(ScaleMult));
-			SpawnedComponents.Add(StaticComp);
-			VisualRoot = StaticComp;
-		}
-		else if (FallbackCylinderMesh)
-		{
-			UStaticMeshComponent* TokenComp = NewObject<UStaticMeshComponent>(this);
-			TokenComp->SetStaticMesh(FallbackCylinderMesh);
-			TokenComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-			TokenComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-			TokenComp->SetupAttachment(EntityRoot);
-			TokenComp->RegisterComponent();
-			TokenComp->SetRelativeLocation(FVector(0.0f, 0.0f, 90.0f));
-			TokenComp->SetRelativeScale3D(FVector(0.65f, 0.65f, 1.8f));
-			SpawnedComponents.Add(TokenComp);
-			VisualRoot = TokenComp;
-		}
-
-		if (VisualRoot)
-		{
-			FIWEntityAnimState AnimState;
-			AnimState.VisualComp = VisualRoot;
-			AnimState.BaseLocation = VisualRoot->GetRelativeLocation();
-			AnimState.BaseScale = VisualRoot->GetRelativeScale3D();
-			AnimState.BaseRotation = VisualRoot->GetRelativeRotation();
-			AnimState.PhaseOffset = static_cast<float>(GetTypeHash(Ent.Id + Ent.Name) % 628) * 0.01f;
-			const FString TplLower = Ent.TemplateName.ToLower();
-			AnimState.bFloating =
-				TplLower.Contains(TEXT("beholder")) || TplLower.Contains(TEXT("dragon")) ||
-				TplLower.Contains(TEXT("harpy")) || TplLower.Contains(TEXT("lich")) ||
-				TplLower.Contains(TEXT("spectator")) || TplLower.Contains(TEXT("mind_flayer")) ||
-				TplLower.Contains(TEXT("wraith"));
-			EntityAnimStates.Add(Ent.Id, AnimState);
-		}
-
-		// Overhead Name + HP Tag
-		UTextRenderComponent* LabelComp = NewObject<UTextRenderComponent>(this);
-		LabelComp->SetupAttachment(EntityRoot);
-		LabelComp->RegisterComponent();
-		LabelComp->SetRelativeLocation(FVector(0.0f, 0.0f, 225.0f * ScaleMult));
-		LabelComp->SetHorizontalAlignment(EHTA_Center);
-		LabelComp->SetVerticalAlignment(EVRTA_TextBottom);
-		LabelComp->SetWorldSize(20.0f);
-		LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *Ent.Name, Ent.Hp, Ent.MaxHp)));
-		const FColor LabelColor = (Ent.Faction == TEXT("party"))
-			? FColor(110, 235, 160)
-			: (Ent.Faction == TEXT("npc") ? FColor(245, 200, 95) : FColor(245, 95, 90));
-		LabelComp->SetTextRenderColor(LabelColor);
-		SpawnedComponents.Add(LabelComp);
-		OverheadLabels.Add(LabelComp);
 	}
+	else
+	{
+		const FString SearchTemplate = !Ent.TemplateName.IsEmpty() ? Ent.TemplateName : Ent.Id;
+		if (CreatureDataTable && !SearchTemplate.IsEmpty())
+		{
+			if (const FIWCreatureAssetRow* Row = CreatureDataTable->FindRow<FIWCreatureAssetRow>(FName(*SearchTemplate), TEXT("CreatureLookup")))
+			{
+				if (Row->ReviewStatus == TEXT("inserted") && !Row->SkeletalMesh.IsNull())
+				{
+					FoundSkel = Row->SkeletalMesh.LoadSynchronous();
+					if (!FoundSkel)
+					{
+						FoundStatic = Cast<UStaticMesh>(Row->SkeletalMesh.ToSoftObjectPath().TryLoad());
+					}
+					ScaleMult = Row->ScaleMultiplier;
+				}
+			}
+		}
+
+		if (!FoundSkel && !FoundStatic && CharacterDataTable)
+		{
+			const FName HumanoidKey = ResolveHumanoidMeshIdForEnemy(SearchTemplate);
+			if (!HumanoidKey.IsNone())
+			{
+				if (const FIWCharacterAssetRow* Row = CharacterDataTable->FindRow<FIWCharacterAssetRow>(HumanoidKey, TEXT("HumanoidEnemyLookup")))
+				{
+					if (!Row->SkeletalMesh.IsNull())
+					{
+						FoundSkel = Row->SkeletalMesh.LoadSynchronous();
+						if (!FoundSkel)
+						{
+							FoundStatic = Cast<UStaticMesh>(Row->SkeletalMesh.ToSoftObjectPath().TryLoad());
+						}
+					}
+				}
+			}
+		}
+
+		if (!FoundSkel && !FoundStatic)
+		{
+			const FString LegacyMeshName = ResolveLegacyCreatureMeshName(SearchTemplate);
+			const FString LegacyPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/creatures/%s.%s"), *LegacyMeshName, *LegacyMeshName);
+			FoundSkel = Cast<USkeletalMesh>(StaticLoadObject(USkeletalMesh::StaticClass(), nullptr, *LegacyPath));
+			if (!FoundSkel)
+			{
+				FoundStatic = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *LegacyPath));
+			}
+		}
+	}
+
+	const float PhaseNormalized = static_cast<float>(GetTypeHash(Ent.Id + Ent.Name) % 628) / 628.0f;
+	USceneComponent* VisualRoot = nullptr;
+	UIWCharacterAnimInstance* CreatedAnimInst = nullptr;
+	bool bHasSkelAnim = false;
+
+	if (FoundSkel)
+	{
+		USkeletalMeshComponent* SkelComp = NewObject<USkeletalMeshComponent>(this);
+		SkelComp->SetSkeletalMesh(FoundSkel);
+		SkelComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		SkelComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		SkelComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		SkelComp->SetAnimInstanceClass(UIWCharacterAnimInstance::StaticClass());
+		SkelComp->SetupAttachment(EntityRoot);
+		SkelComp->RegisterComponent();
+		SkelComp->SetRelativeScale3D(FVector(ScaleMult));
+
+		if (USkeleton* Skel = FoundSkel->GetSkeleton())
+		{
+			const TMap<FName, UAnimSequence*>& ClipMap = FindAnimationsForSkeleton(Skel);
+			if (ClipMap.Num() > 0)
+			{
+				CreatedAnimInst = Cast<UIWCharacterAnimInstance>(SkelComp->GetAnimInstance());
+				if (CreatedAnimInst)
+				{
+					CreatedAnimInst->SetClipSet(ClipMap, PhaseNormalized);
+					bHasSkelAnim = CreatedAnimInst->HasAnyClips();
+				}
+			}
+		}
+
+		AttachEquipmentAndRaceVisuals(SkelComp, Ent, bIsLegacyHumanoid);
+		SpawnedComponents.Add(SkelComp);
+		VisualRoot = SkelComp;
+	}
+	else if (FoundStatic)
+	{
+		UStaticMeshComponent* StaticComp = NewObject<UStaticMeshComponent>(this);
+		StaticComp->SetStaticMesh(FoundStatic);
+		StaticComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		StaticComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		StaticComp->SetupAttachment(EntityRoot);
+		StaticComp->RegisterComponent();
+		StaticComp->SetRelativeScale3D(FVector(ScaleMult));
+		SpawnedComponents.Add(StaticComp);
+		VisualRoot = StaticComp;
+	}
+	else if (FallbackCylinderMesh)
+	{
+		UStaticMeshComponent* TokenComp = NewObject<UStaticMeshComponent>(this);
+		TokenComp->SetStaticMesh(FallbackCylinderMesh);
+		TokenComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		TokenComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		TokenComp->SetupAttachment(EntityRoot);
+		TokenComp->RegisterComponent();
+		TokenComp->SetRelativeLocation(FVector(0.0f, 0.0f, 90.0f));
+		TokenComp->SetRelativeScale3D(FVector(0.65f, 0.65f, 1.8f));
+		SpawnedComponents.Add(TokenComp);
+		VisualRoot = TokenComp;
+	}
+
+	UTextRenderComponent* LabelComp = NewObject<UTextRenderComponent>(this);
+	LabelComp->SetupAttachment(EntityRoot);
+	LabelComp->RegisterComponent();
+	LabelComp->SetRelativeLocation(FVector(0.0f, 0.0f, 225.0f * ScaleMult));
+	LabelComp->SetHorizontalAlignment(EHTA_Center);
+	LabelComp->SetVerticalAlignment(EVRTA_TextBottom);
+	LabelComp->SetWorldSize(20.0f);
+	LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *Ent.Name, Ent.Hp, Ent.MaxHp)));
+	const FColor LabelColor = (Ent.Faction == TEXT("party"))
+		? FColor(110, 235, 160)
+		: (Ent.Faction == TEXT("npc") ? FColor(245, 200, 95) : FColor(245, 95, 90));
+	LabelComp->SetTextRenderColor(LabelColor);
+	SpawnedComponents.Add(LabelComp);
+	OverheadLabels.Add(LabelComp);
+
+	if (VisualRoot)
+	{
+		FIWEntityAnimState AnimState;
+		AnimState.VisualComp = VisualRoot;
+		AnimState.AnimInstance = CreatedAnimInst;
+		AnimState.LabelComp = LabelComp;
+		AnimState.bHasSkeletalAnim = bHasSkelAnim;
+		AnimState.bIsLegacyHumanoid = bIsLegacyHumanoid;
+		AnimState.BaseLocation = VisualRoot->GetRelativeLocation();
+		AnimState.BaseScale = VisualRoot->GetRelativeScale3D();
+		AnimState.BaseRotation = VisualRoot->GetRelativeRotation();
+		AnimState.PhaseOffset = PhaseNormalized * 6.28f;
+		const FString TplLower = Ent.TemplateName.ToLower();
+		AnimState.bFloating =
+			TplLower.Contains(TEXT("beholder")) || TplLower.Contains(TEXT("dragon")) ||
+			TplLower.Contains(TEXT("harpy")) || TplLower.Contains(TEXT("lich")) ||
+			TplLower.Contains(TEXT("spectator")) || TplLower.Contains(TEXT("mind_flayer")) ||
+			TplLower.Contains(TEXT("wraith"));
+		EntityAnimStates.Add(Ent.Id, AnimState);
+	}
+}
+
+void AIWSceneBuilderActor::SpawnEntities(const FIWSceneBlueprint& Blueprint, const TArray<FIWEntity>& Entities)
+{
+	for (const FIWEntity& Ent : Entities)
+	{
+		SpawnSingleEntity(Blueprint, Ent);
+	}
+}
+
+void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities)
+{
+	TMap<FString, FIWEntity> OldById;
+	for (const FIWEntity& OldEnt : CachedEntities)
+	{
+		OldById.Add(OldEnt.Id, OldEnt);
+	}
+
+	for (const FIWEntity& NewEnt : Entities)
+	{
+		const FIWEntity* PrevEnt = OldById.Find(NewEnt.Id);
+		if (!EntityRoots.Contains(NewEnt.Id))
+		{
+			if (NewEnt.Hp > 0)
+			{
+				SpawnSingleEntity(CachedBlueprint, NewEnt);
+			}
+			continue;
+		}
+
+		// Smoothly walk to updated tile coordinate
+		if (PrevEnt && (PrevEnt->X != NewEnt.X || PrevEnt->Z != NewEnt.Z) && NewEnt.Hp > 0)
+		{
+			const int32 Elev = GetElevationAt(CachedBlueprint, NewEnt.X, NewEnt.Z);
+			EntityMoveTargets.Add(NewEnt.Id, CellToWorld(static_cast<float>(NewEnt.X), static_cast<float>(NewEnt.Z), static_cast<float>(Elev)));
+		}
+
+		// Trigger real skeletal combat reactions & update HP tag in place
+		if (FIWEntityAnimState* State = EntityAnimStates.Find(NewEnt.Id))
+		{
+			if (State->LabelComp.IsValid())
+			{
+				State->LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *NewEnt.Name, FMath::Max(0, NewEnt.Hp), NewEnt.MaxHp)));
+				if (NewEnt.Hp <= 0)
+				{
+					State->LabelComp->SetVisibility(false);
+				}
+			}
+			if (PrevEnt && NewEnt.Hp < PrevEnt->Hp)
+			{
+				if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
+				{
+					State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
+				}
+			}
+		}
+	}
+
+	CachedEntities = Entities;
+	UpdateSelectionRing(ActiveSelectedHeroId);
 }
 
 void AIWSceneBuilderActor::UpdateHoverTile(int32 CellX, int32 CellZ, bool bVisible)

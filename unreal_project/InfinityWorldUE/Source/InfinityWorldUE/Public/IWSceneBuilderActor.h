@@ -13,6 +13,9 @@ class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 class UPointLightComponent;
+class UAnimSequence;
+class USkeleton;
+class UIWCharacterAnimInstance;
 
 USTRUCT()
 struct FIWEntityAnimState
@@ -20,11 +23,16 @@ struct FIWEntityAnimState
 	GENERATED_BODY()
 
 	TWeakObjectPtr<USceneComponent> VisualComp;
+	TWeakObjectPtr<UIWCharacterAnimInstance> AnimInstance;
+	TWeakObjectPtr<UTextRenderComponent> LabelComp;
+	bool bHasSkeletalAnim = false;
+	bool bIsLegacyHumanoid = false;
 	FVector BaseLocation = FVector::ZeroVector;
 	FVector BaseScale = FVector::OneVector;
 	FRotator BaseRotation = FRotator::ZeroRotator;
 	float PhaseOffset = 0.0f;
 	bool bFloating = false;
+	bool bWasMoving = false;
 	FString ActionType;
 	float ActionTimeRemaining = 0.0f;
 	float ActionDuration = 0.48f;
@@ -151,6 +159,7 @@ private:
 	TMap<FString, USceneComponent*> EntityRoots;
 	TMap<FString, FVector> EntityMoveTargets;
 	TMap<FString, FIWEntityAnimState> EntityAnimStates;
+	TMap<USkeleton*, TMap<FName, UAnimSequence*>> SkeletonClipCache;
 	TArray<FIWFlickerLight> FlickerLights;
 	TArray<UTextRenderComponent*> OverheadLabels;
 	FIWSceneBlueprint CachedBlueprint;
@@ -189,4 +198,8 @@ private:
 	void SpawnSurfaces(const FIWSceneBlueprint& Blueprint);
 	void SpawnLights(const FIWSceneBlueprint& Blueprint);
 	void SpawnEntities(const FIWSceneBlueprint& Blueprint, const TArray<FIWEntity>& Entities);
+	void SpawnSingleEntity(const FIWSceneBlueprint& Blueprint, const FIWEntity& Ent);
+	void SyncEntitiesInPlace(const TArray<FIWEntity>& Entities);
+	const TMap<FName, UAnimSequence*>& FindAnimationsForSkeleton(USkeleton* Skel);
+	void AttachEquipmentAndRaceVisuals(USkeletalMeshComponent* SkelComp, const FIWEntity& Ent, bool bIsLegacyHumanoid);
 };

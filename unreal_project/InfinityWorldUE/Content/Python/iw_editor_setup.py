@@ -43,6 +43,13 @@ def _import_fbx(fbx_path: str, dest_path: str, as_skeletal: bool = False, force_
     opts.mesh_type_to_import = (
         unreal.FBXImportType.FBXIT_SKELETAL_MESH if as_skeletal else unreal.FBXImportType.FBXIT_STATIC_MESH
     )
+    if as_skeletal:
+        try:
+            opts.set_editor_property("create_physics_asset", True)
+            opts.skeletal_mesh_import_data.set_editor_property("import_morph_targets", False)
+            opts.skeletal_mesh_import_data.set_editor_property("use_t0_as_ref_pose", True)
+        except Exception:
+            pass
     task.options = opts
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
@@ -147,7 +154,7 @@ def _import_biome_textures() -> None:
 
 
 def import_all_assets() -> None:
-    # 1. Custom Nano Banana -> 3D PBR Assets
+    # 1. Custom Nano Banana -> 3D PBR Skeletal Assets + Animations
     assets_root = os.path.join(CONTENT_DIR, "InfinityWorld", "Assets")
     for category in ("characters", "creatures"):
         cat_dir = os.path.join(assets_root, category)
@@ -158,16 +165,64 @@ def import_all_assets() -> None:
             if not os.path.isdir(ad):
                 continue
             dest = f"/Game/InfinityWorld/Assets/{category}/{asset_id}"
+            existing_in_dir = (
+                unreal.EditorAssetLibrary.list_assets(dest, recursive=False)
+                if unreal.EditorAssetLibrary.does_directory_exist(dest)
+                else []
+            )
+            has_anims = False
+            for a_path in existing_in_dir:
+                loaded_a = unreal.load_asset(a_path)
+                if isinstance(loaded_a, unreal.AnimSequence):
+                    has_anims = True
+                    break
+
             for fn in sorted(os.listdir(ad)):
-                if fn.lower().endswith(".fbx"):
-                    _try_import(
-                        f"{category}/{asset_id}/{fn}",
-                        _import_fbx,
-                        os.path.join(ad, fn),
-                        dest,
-                        as_skeletal=False,
-                        force_replace=False,
-                    )
+                if not fn.lower().endswith(".fbx"):
+                    continue
+                stem = os.path.splitext(fn)[0]
+                asset_path = f"{dest}/{stem}"
+                existing_asset = unreal.load_asset(asset_path) if unreal.EditorAssetLibrary.does_asset_exist(asset_path) else None
+                is_static = isinstance(existing_asset, unreal.StaticMesh)
+                is_skel = isinstance(existing_asset, unreal.SkeletalMesh)
+                if is_skel and has_anims:
+                    continue
+                if is_static:
+                    unreal.log(f"[InfinityWorld] Replacing StaticMesh with SkeletalMesh at {asset_path}")
+                    unreal.EditorAssetLibrary.delete_asset(asset_path)
+                _try_import(
+                    f"{category}/{asset_id}/{fn}",
+                    _import_fbx,
+                    os.path.join(ad, fn),
+                    dest,
+                    as_skeletal=True,
+                    force_replace=True,
+                )
+
+    # Verification summary of custom skeletal assets & animation clips
+    for category in ("characters", "creatures"):
+        cat_dir = os.path.join(assets_root, category)
+        if not os.path.isdir(cat_dir):
+            continue
+        for asset_id in sorted(os.listdir(cat_dir)):
+            dest = f"/Game/InfinityWorld/Assets/{category}/{asset_id}"
+            sk_path = f"{dest}/SK_{asset_id}"
+            sk_obj = unreal.load_asset(sk_path) if unreal.EditorAssetLibrary.does_asset_exist(sk_path) else None
+            cls_name = type(sk_obj).__name__ if sk_obj else "Missing"
+            bones_n = 0
+            if isinstance(sk_obj, unreal.SkeletalMesh):
+                try:
+                    skel = sk_obj.get_skeleton()
+                    bones_n = sk_obj.get_num_bones() if hasattr(sk_obj, "get_num_bones") else (skel.get_num_bones() if skel and hasattr(skel, "get_num_bones") else 0)
+                except Exception:
+                    bones_n = 0
+            dir_assets = (
+                unreal.EditorAssetLibrary.list_assets(dest, recursive=False)
+                if unreal.EditorAssetLibrary.does_directory_exist(dest)
+                else []
+            )
+            anim_count = sum(1 for ap in dir_assets if isinstance(unreal.load_asset(ap), unreal.AnimSequence))
+            unreal.log(f"[InfinityWorld Verify] {category}/{asset_id}: class={cls_name}, bones={bones_n}, anims={anim_count}")
 
     # 2. Portraits & UI Emblems
     portraits_dir = os.path.join(CONTENT_DIR, "InfinityWorld", "Portraits")
