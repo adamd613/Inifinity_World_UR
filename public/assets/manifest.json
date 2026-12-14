@@ -22,7 +22,13 @@
     "creatures:mind_flayer": "/assets/overrides/mind_flayer.glb",
     "creatures:beholder": "/assets/overrides/beholder.glb",
     "creatures:owlbear": "/assets/overrides/owlbear.glb",
-    "creatures:dragon": "/assets/overrides/ancient_dragon.glb"
+    "creatures:dragon": "/assets/overrides/ancient_dragon.glb",
+    "skeleton_warrior": "/assets/overrides/skeleton_warrior.glb",
+    "vampire_spawn": "/assets/overrides/vampire_spawn.glb",
+    "cavern_troll": "/assets/overrides/cavern_troll.glb",
+    "mire_hag": "/assets/overrides/mire_hag.glb",
+    "goblin_raider": "/assets/overrides/goblin_raider.glb",
+    "abyssal_demon": "/assets/overrides/abyssal_demon.glb"
   },
   "packs": {
     "characters": {

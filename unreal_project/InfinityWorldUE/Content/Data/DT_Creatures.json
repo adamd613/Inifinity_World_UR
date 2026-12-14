@@ -12,36 +12,36 @@
     "Name": "skeleton_warrior",
     "CreatureTemplateId": "skeleton_warrior",
     "DisplayName": "Skeleton Warrior",
-    "SkeletalMesh": "/Game/FabFree/FreeDungeon/Meshes/SK_Skeleton.SK_Skeleton",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/skeleton_warrior/SK_skeleton_warrior.SK_skeleton_warrior",
     "ScaleMultiplier": 1.0,
-    "ReviewStatus": "standin_free_fab",
+    "ReviewStatus": "inserted",
     "ConceptArtPath": ""
   },
   {
     "Name": "vampire_spawn",
     "CreatureTemplateId": "vampire_spawn",
     "DisplayName": "Vampire Spawn",
-    "SkeletalMesh": "/Game/FabFree/ParagonCountess/Characters/Heroes/Countess/Meshes/Countess.Countess",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/vampire_spawn/SK_vampire_spawn.SK_vampire_spawn",
     "ScaleMultiplier": 1.0,
-    "ReviewStatus": "standin_paragon",
+    "ReviewStatus": "inserted",
     "ConceptArtPath": ""
   },
   {
     "Name": "cavern_troll",
     "CreatureTemplateId": "cavern_troll",
     "DisplayName": "Cavern Troll",
-    "SkeletalMesh": "/Game/FabFree/ParagonRampage/Characters/Heroes/Rampage/Meshes/Rampage.Rampage",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/cavern_troll/SK_cavern_troll.SK_cavern_troll",
     "ScaleMultiplier": 1.35,
-    "ReviewStatus": "standin_paragon",
+    "ReviewStatus": "inserted",
     "ConceptArtPath": ""
   },
   {
     "Name": "mire_hag",
     "CreatureTemplateId": "mire_hag",
     "DisplayName": "Mire Hag",
-    "SkeletalMesh": "/Game/FabFree/ParagonMorigesh/Characters/Heroes/Morigesh/Meshes/Morigesh.Morigesh",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/mire_hag/SK_mire_hag.SK_mire_hag",
     "ScaleMultiplier": 1.0,
-    "ReviewStatus": "standin_paragon",
+    "ReviewStatus": "inserted",
     "ConceptArtPath": ""
   },
   {
@@ -79,5 +79,23 @@
     "ScaleMultiplier": 2.2,
     "ReviewStatus": "inserted",
     "ConceptArtPath": "unreal_migration/concept_art/pending_review/ancient_dragon.png"
+  },
+  {
+    "Name": "goblin_raider",
+    "CreatureTemplateId": "goblin_raider",
+    "DisplayName": "Goblin Raider",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/goblin_raider/SK_goblin_raider.SK_goblin_raider",
+    "ScaleMultiplier": 1.0,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/goblin_raider.png"
+  },
+  {
+    "Name": "abyssal_demon",
+    "CreatureTemplateId": "abyssal_demon",
+    "DisplayName": "Abyssal Demon",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/abyssal_demon/SK_abyssal_demon.SK_abyssal_demon",
+    "ScaleMultiplier": 1.35,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/abyssal_demon.png"
   }
 ]

@@ -1428,7 +1428,22 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		const FString SearchTemplate = !Ent.TemplateName.IsEmpty() ? Ent.TemplateName : Ent.Id;
 		if (CreatureDataTable && !SearchTemplate.IsEmpty())
 		{
-			if (const FIWCreatureAssetRow* Row = CreatureDataTable->FindRow<FIWCreatureAssetRow>(FName(*SearchTemplate), TEXT("CreatureLookup")))
+			const FString TL = SearchTemplate.ToLower();
+			FName CreatureRowName(*SearchTemplate);
+			const FIWCreatureAssetRow* Row = CreatureDataTable->FindRow<FIWCreatureAssetRow>(CreatureRowName, TEXT("CreatureLookup"));
+			if (!Row)
+			{
+				if (TL.Contains(TEXT("skeleton")) || TL.Contains(TEXT("ghoul")) || TL.Contains(TEXT("wight"))) CreatureRowName = FName(TEXT("skeleton_warrior"));
+				else if (TL.Contains(TEXT("vampire"))) CreatureRowName = FName(TEXT("vampire_spawn"));
+				else if (TL.Contains(TEXT("troll")) || TL.Contains(TEXT("behemoth")) || TL.Contains(TEXT("colossus"))) CreatureRowName = FName(TEXT("cavern_troll"));
+				else if (TL.Contains(TEXT("hag")) || TL.Contains(TEXT("siren")) || TL.Contains(TEXT("wretch"))) CreatureRowName = FName(TEXT("mire_hag"));
+				else if (TL.Contains(TEXT("gnarlkin")) || TL.Contains(TEXT("gnoll")) || TL.Contains(TEXT("goblin"))) CreatureRowName = FName(TEXT("goblin_raider"));
+				else if (TL.Contains(TEXT("demon")) || TL.Contains(TEXT("pit_lord")) || TL.Contains(TEXT("pyrolord")) || TL.Contains(TEXT("archon")) || TL.Contains(TEXT("imp"))) CreatureRowName = FName(TEXT("abyssal_demon"));
+				else if (TL.Contains(TEXT("dragon")) || TL.Contains(TEXT("drake"))) CreatureRowName = FName(TEXT("ancient_dragon"));
+				Row = CreatureDataTable->FindRow<FIWCreatureAssetRow>(CreatureRowName, TEXT("CreatureAliasLookup"));
+			}
+
+			if (Row)
 			{
 				if (Row->ReviewStatus == TEXT("inserted") && !Row->SkeletalMesh.IsNull())
 				{

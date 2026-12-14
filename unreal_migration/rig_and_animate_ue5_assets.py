@@ -66,6 +66,13 @@ ASSET_ARCHETYPES: Dict[str, str] = {
     "ancient_dragon": "winged_dragon",
     "owlbear": "beast_biped",
     "beholder": "floating_aberration",
+    # Batch 2 dark-fantasy creatures
+    "skeleton_warrior": "humanoid",
+    "vampire_spawn": "humanoid",
+    "mire_hag": "humanoid",
+    "goblin_raider": "humanoid",
+    "cavern_troll": "beast_biped",
+    "abyssal_demon": "beast_biped",
 }
 
 

@@ -87,12 +87,18 @@ namespace
 			if (ArchLower == TEXT("warlock") || IdLower.Contains(TEXT("malakor"))) return TEXT("malakor_the_bound");
 			if (ArchLower == TEXT("monk") || IdLower.Contains(TEXT("jian"))) return TEXT("master_jian");
 		}
-		if (TplLower == TEXT("sepulcher_lich") || TplLower == TEXT("lich_wraith") || TplLower.Contains(TEXT("lich")) || TplLower.Contains(TEXT("ghoul")) || TplLower.Contains(TEXT("wight")) || TplLower.Contains(TEXT("skeleton"))) return TEXT("sepulcher_lich");
+		if (TplLower == TEXT("sepulcher_lich") || TplLower == TEXT("lich_wraith") || TplLower.Contains(TEXT("lich"))) return TEXT("sepulcher_lich");
+		if (TplLower.Contains(TEXT("skeleton")) || TplLower.Contains(TEXT("ghoul")) || TplLower.Contains(TEXT("wight"))) return TEXT("skeleton_warrior");
+		if (TplLower.Contains(TEXT("vampire"))) return TEXT("vampire_spawn");
+		if (TplLower.Contains(TEXT("troll")) || TplLower.Contains(TEXT("behemoth")) || TplLower.Contains(TEXT("colossus"))) return TEXT("cavern_troll");
+		if (TplLower.Contains(TEXT("hag")) || TplLower.Contains(TEXT("siren")) || TplLower.Contains(TEXT("wretch"))) return TEXT("mire_hag");
+		if (TplLower.Contains(TEXT("gnarlkin")) || TplLower.Contains(TEXT("gnoll")) || TplLower.Contains(TEXT("goblin"))) return TEXT("goblin_raider");
+		if (TplLower.Contains(TEXT("demon")) || TplLower.Contains(TEXT("pit_lord")) || TplLower.Contains(TEXT("pyrolord")) || TplLower.Contains(TEXT("archon")) || TplLower.Contains(TEXT("imp"))) return TEXT("abyssal_demon");
 		if (TplLower == TEXT("mind_flayer") || TplLower.Contains(TEXT("intellect"))) return TEXT("mind_flayer");
 		if (TplLower == TEXT("beholder") || TplLower == TEXT("spectator")) return TEXT("beholder");
-		if (TplLower == TEXT("owlbear") || TplLower.Contains(TEXT("troll")) || TplLower.Contains(TEXT("bear"))) return TEXT("owlbear");
+		if (TplLower == TEXT("owlbear") || TplLower.Contains(TEXT("bear"))) return TEXT("owlbear");
 		if (TplLower.Contains(TEXT("dragon")) || TplLower.Contains(TEXT("drake"))) return TEXT("ancient_dragon");
-		if (TplLower.Contains(TEXT("cultist")) || TplLower.Contains(TEXT("warlock")) || TplLower.Contains(TEXT("vampire")) || TplLower.Contains(TEXT("inquisitor")) || TplLower.Contains(TEXT("stalker")) || TplLower.Contains(TEXT("hag"))) return TEXT("malakor_the_bound");
+		if (TplLower.Contains(TEXT("cultist")) || TplLower.Contains(TEXT("warlock")) || TplLower.Contains(TEXT("inquisitor")) || TplLower.Contains(TEXT("stalker"))) return TEXT("malakor_the_bound");
 		if (TplLower.Contains(TEXT("knight")) || TplLower.Contains(TEXT("warlord")) || TplLower.Contains(TEXT("sentinel")) || TplLower.Contains(TEXT("githyanki"))) return TEXT("brannoc_ironvow");
 
 		// Deterministic portrait for any humanoid NPC
