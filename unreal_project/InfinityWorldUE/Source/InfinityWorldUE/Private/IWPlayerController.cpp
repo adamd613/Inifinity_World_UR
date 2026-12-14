@@ -1,0 +1,302 @@
+#include "IWPlayerController.h"
+#include "InfinityWorldUE.h"
+#include "IWGameBridgeSubsystem.h"
+#include "IWSceneBuilderActor.h"
+#include "IWTacticalCameraPawn.h"
+#include "SIWGameHudWidget.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Kismet/GameplayStatics.h"
+#include "Widgets/SWeakWidget.h"
+
+AIWPlayerController::AIWPlayerController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+	bEnableMouseOverEvents = true;
+	DefaultMouseCursor = EMouseCursor::Default;
+}
+
+void AIWPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+
+	if (!IsLocalController()) return;
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UIWGameBridgeSubsystem* Bridge = GI->GetSubsystem<UIWGameBridgeSubsystem>())
+		{
+			Bridge->OnSceneBlueprintLoaded.AddDynamic(this, &AIWPlayerController::HandleSceneLoaded);
+			Bridge->OnEntitiesUpdated.AddDynamic(this, &AIWPlayerController::HandleEntitiesUpdated);
+			Bridge->OnDMNarrationReceived.AddDynamic(this, &AIWPlayerController::HandleDMNarration);
+			Bridge->OnChoicesUpdated.AddDynamic(this, &AIWPlayerController::HandleChoicesUpdated);
+			Bridge->OnStatusMessage.AddDynamic(this, &AIWPlayerController::HandleStatusMessage);
+			Bridge->OnSelectedHeroChanged.AddDynamic(this, &AIWPlayerController::HandleSelectedHeroChanged);
+			Bridge->OnHealthChecked.AddDynamic(this, &AIWPlayerController::HandleHealthChecked);
+
+			if (GEngine && GEngine->GameViewport)
+			{
+				HudWidget = SNew(SIWGameHudWidget).Bridge(Bridge);
+				HudContainerWidget = SNew(SWeakWidget).PossiblyNullContent(HudWidget.ToSharedRef());
+				GEngine->GameViewport->AddViewportWidgetContent(HudContainerWidget.ToSharedRef(), 10);
+			}
+		}
+	}
+}
+
+void AIWPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (GEngine && GEngine->GameViewport && HudContainerWidget.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(HudContainerWidget.ToSharedRef());
+	}
+	HudContainerWidget.Reset();
+	HudWidget.Reset();
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UIWGameBridgeSubsystem* Bridge = GI->GetSubsystem<UIWGameBridgeSubsystem>())
+		{
+			Bridge->OnSceneBlueprintLoaded.RemoveDynamic(this, &AIWPlayerController::HandleSceneLoaded);
+			Bridge->OnEntitiesUpdated.RemoveDynamic(this, &AIWPlayerController::HandleEntitiesUpdated);
+			Bridge->OnDMNarrationReceived.RemoveDynamic(this, &AIWPlayerController::HandleDMNarration);
+			Bridge->OnChoicesUpdated.RemoveDynamic(this, &AIWPlayerController::HandleChoicesUpdated);
+			Bridge->OnStatusMessage.RemoveDynamic(this, &AIWPlayerController::HandleStatusMessage);
+			Bridge->OnSelectedHeroChanged.RemoveDynamic(this, &AIWPlayerController::HandleSelectedHeroChanged);
+			Bridge->OnHealthChecked.RemoveDynamic(this, &AIWPlayerController::HandleHealthChecked);
+		}
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AIWPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	if (InputComponent)
+	{
+		InputComponent->BindAction(TEXT("IW_SelectOrMove"), IE_Pressed, this, &AIWPlayerController::HandleSelectOrMove);
+	}
+}
+
+AIWSceneBuilderActor* AIWPlayerController::GetSceneBuilder() const
+{
+	if (CachedSceneBuilder.IsValid())
+	{
+		return CachedSceneBuilder.Get();
+	}
+	if (UWorld* World = GetWorld())
+	{
+		AIWSceneBuilderActor* Found = Cast<AIWSceneBuilderActor>(UGameplayStatics::GetActorOfClass(World, AIWSceneBuilderActor::StaticClass()));
+		const_cast<AIWPlayerController*>(this)->CachedSceneBuilder = Found;
+		return Found;
+	}
+	return nullptr;
+}
+
+bool AIWPlayerController::RaycastCursorToGridCell(int32& OutCellX, int32& OutCellZ, FVector& OutHitLocation) const
+{
+	FHitResult Hit;
+	if (GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_Visibility), true, Hit))
+	{
+		OutHitLocation = Hit.ImpactPoint;
+		OutCellX = FMath::FloorToInt(Hit.ImpactPoint.X / CellSizeCm);
+		OutCellZ = FMath::FloorToInt(Hit.ImpactPoint.Y / CellSizeCm);
+		return true;
+	}
+	return false;
+}
+
+void AIWPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	if (!IsLocalController() || (HudWidget.IsValid() && HudWidget->IsCreatorOpen()))
+	{
+		return;
+	}
+
+	AIWSceneBuilderActor* Builder = GetSceneBuilder();
+	if (!Builder) return;
+
+	int32 CellX = 0;
+	int32 CellZ = 0;
+	FVector HitLoc = FVector::ZeroVector;
+	if (RaycastCursorToGridCell(CellX, CellZ, HitLoc))
+	{
+		if (CellX != LastHoveredX || CellZ != LastHoveredZ)
+		{
+			LastHoveredX = CellX;
+			LastHoveredZ = CellZ;
+			Builder->UpdateHoverTile(CellX, CellZ, true);
+
+			if (HudWidget.IsValid())
+			{
+				FIWEntity HoveredEnt;
+				FIWInteractable HoveredObj;
+				if (Builder->FindEntityAtCell(CellX, CellZ, HoveredEnt))
+				{
+					if (HoveredEnt.Faction == TEXT("enemy"))
+					{
+						HudWidget->SetStatusBanner(FString::Printf(TEXT("Click to ATTACK %s (%d/%d HP) at (%d, %d)"), *HoveredEnt.Name, HoveredEnt.Hp, HoveredEnt.MaxHp, CellX, CellZ));
+					}
+					else if (HoveredEnt.Faction == TEXT("npc"))
+					{
+						HudWidget->SetStatusBanner(FString::Printf(TEXT("Click to SPEAK with %s at (%d, %d)"), *HoveredEnt.Name, CellX, CellZ));
+					}
+					else
+					{
+						HudWidget->SetStatusBanner(FString::Printf(TEXT("Click to SELECT %s (%s)"), *HoveredEnt.Name, *HoveredEnt.Archetype));
+					}
+				}
+				else if (Builder->FindInteractableAtCell(CellX, CellZ, HoveredObj))
+				{
+					const FString ObjLabel = HoveredObj.Name.IsEmpty() ? HoveredObj.Type : HoveredObj.Name;
+					HudWidget->SetStatusBanner(FString::Printf(TEXT("Click to INTERACT with %s at (%d, %d)"), *ObjLabel, CellX, CellZ));
+				}
+			}
+		}
+	}
+	else if (LastHoveredX != -1 || LastHoveredZ != -1)
+	{
+		LastHoveredX = -1;
+		LastHoveredZ = -1;
+		Builder->UpdateHoverTile(0, 0, false);
+	}
+}
+
+void AIWPlayerController::HandleSelectOrMove()
+{
+	if (HudWidget.IsValid() && HudWidget->IsCreatorOpen())
+	{
+		return;
+	}
+
+	int32 CellX = 0;
+	int32 CellZ = 0;
+	FVector HitLoc = FVector::ZeroVector;
+	if (!RaycastCursorToGridCell(CellX, CellZ, HitLoc))
+	{
+		return;
+	}
+
+	OnGridCellClicked.Broadcast(CellX, CellZ);
+
+	UGameInstance* GI = GetGameInstance();
+	UIWGameBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UIWGameBridgeSubsystem>() : nullptr;
+	AIWSceneBuilderActor* Builder = GetSceneBuilder();
+	if (!Bridge || !Builder || Bridge->CurrentScene.Id.IsEmpty())
+	{
+		return;
+	}
+
+	FIWEntity HitEnt;
+	if (Builder->FindEntityAtCell(CellX, CellZ, HitEnt))
+	{
+		if (HitEnt.Faction == TEXT("party"))
+		{
+			Bridge->SelectHero(HitEnt.Id);
+		}
+		else if (HitEnt.Faction == TEXT("enemy"))
+		{
+			if (HudWidget.IsValid())
+			{
+				HudWidget->AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("Attacking %s at (%d, %d)!"), *HitEnt.Name, CellX, CellZ), FLinearColor(0.95f, 0.55f, 0.50f, 1.0f));
+			}
+			Bridge->AttackEntity(HitEnt);
+		}
+		else
+		{
+			if (HudWidget.IsValid())
+			{
+				HudWidget->AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("Speaking with %s..."), *HitEnt.Name), FLinearColor(0.95f, 0.82f, 0.45f, 1.0f));
+			}
+			Bridge->TalkToEntity(HitEnt);
+		}
+		return;
+	}
+
+	FIWInteractable HitObj;
+	if (Builder->FindInteractableAtCell(CellX, CellZ, HitObj))
+	{
+		const FString Label = HitObj.Name.IsEmpty() ? HitObj.Type : HitObj.Name;
+		if (HudWidget.IsValid())
+		{
+			HudWidget->AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("Interacting with %s..."), *Label), FLinearColor(0.75f, 0.88f, 0.98f, 1.0f));
+		}
+		Bridge->InteractWithObject(HitObj);
+		return;
+	}
+
+	Bridge->MoveSelectedHeroToCell(CellX, CellZ);
+}
+
+void AIWPlayerController::HandleSceneLoaded(const FIWSceneBlueprint& Blueprint)
+{
+	if (AIWTacticalCameraPawn* CamPawn = Cast<AIWTacticalCameraPawn>(GetPawn()))
+	{
+		CamPawn->SetAutoOrbitDiorama(false);
+	}
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetHudMode(EIWHudMode::Playing);
+		HudWidget->RefreshAll();
+	}
+}
+
+void AIWPlayerController::HandleEntitiesUpdated(const TArray<FIWEntity>& Entities)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->RefreshAll();
+	}
+}
+
+void AIWPlayerController::HandleDMNarration(const FString& Narration)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->AppendLogEntry(TEXT("Dungeon Master"), Narration, FLinearColor(0.95f, 0.88f, 0.70f, 1.0f));
+		HudWidget->RefreshAll();
+	}
+}
+
+void AIWPlayerController::HandleChoicesUpdated(const TArray<FString>& Choices)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->RefreshAll();
+	}
+}
+
+void AIWPlayerController::HandleStatusMessage(const FString& Status)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetStatusBanner(Status);
+	}
+}
+
+void AIWPlayerController::HandleSelectedHeroChanged(const FString& HeroId)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->RefreshAll();
+	}
+}
+
+void AIWPlayerController::HandleHealthChecked(bool bOk, const FString& RawResponse)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetHealthStatus(bOk);
+	}
+}

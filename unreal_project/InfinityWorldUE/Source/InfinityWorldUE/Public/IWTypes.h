@@ -1,0 +1,454 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataTable.h"
+#include "IWTypes.generated.h"
+
+class UStaticMesh;
+class USkeletalMesh;
+class UMaterialInterface;
+class UNiagaraSystem;
+class UTexture2D;
+class UAnimInstance;
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWGridPoint
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Grid")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Grid")
+	int32 Z = 0;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWObstacle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Type = TEXT("rock");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 W = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 D = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float H = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float Rot = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString WallStyle;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSurfaceTile
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Type = TEXT("water");
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSceneLight
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float X = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float Z = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float Y = 1.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Color = TEXT("#ff9b42");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float Intensity = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Kind = TEXT("torch");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	bool bPulse = true;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWInteractable
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Type = TEXT("chest");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString State = TEXT("closed");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	bool bHidden = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	float Rot = 0.0f;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWExit
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Label;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString LeadsTo;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	bool bLocked = false;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWEntity
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Faction = TEXT("party");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Archetype;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString TemplateName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Race = TEXT("human");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Hp = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 MaxHp = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Defense = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Speed = 6;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 Level = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Color = TEXT("#d4af37");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsBoss = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsPlayer = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsNpc = false;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSceneAmbient
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString SkyColor = TEXT("#0b0c14");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString GroundColor = TEXT("#1c1b22");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString FogColor = TEXT("#161822");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	float FogDensity = 0.025f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString SunColor = TEXT("#a8b4d8");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	float SunIntensity = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString TimeOfDay = TEXT("night");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString FogLevel = TEXT("misty");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString SkyPreset = TEXT("auto");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString Weather = TEXT("none");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Ambient")
+	FString LandmarkVista = TEXT("auto");
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSceneBlueprint
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString Theme = TEXT("crypt");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Width = 20;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	int32 Depth = 20;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FString FloorColor = TEXT("#23252d");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	FIWSceneAmbient Ambient;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWObstacle> Obstacles;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWInteractable> Interactables;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWSceneLight> Lights;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWGridPoint> PartySpawns;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWExit> Exits;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<int32> Heights;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWSurfaceTile> Surfaces;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWHeroCreationSpec
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString HeroName = TEXT("Brannoc Ironvow");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Archetype = TEXT("vanguard");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Race = TEXT("human");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString Origin = TEXT("exiled_noble");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString PremiseTitle = TEXT("The Sunken Crypt of Ash");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString PremiseTheme = TEXT("crypt");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Hero")
+	FString PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase, carrying the scent of ancient incense and dust.");
+};
+
+// ───────────────────────────────────────────────────────────────────────────
+// DataTable Row Structs (Free Pre-Made Fab Assets + Review-Gated Nano Banana)
+// ───────────────────────────────────────────────────────────────────────────
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWThemeAssetRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TSoftObjectPtr<UStaticMesh> FloorMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TSoftObjectPtr<UStaticMesh> WallMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	TSoftObjectPtr<UMaterialInterface> GroundMaterial;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FLinearColor PostProcessTint = FLinearColor(0.85f, 0.88f, 0.96f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FLinearColor FogColor = FLinearColor(0.06f, 0.07f, 0.10f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FLinearColor AmbientLightTint = FLinearColor(0.55f, 0.62f, 0.78f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FString DefaultSkyPreset = TEXT("moonlit_night");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Theme")
+	FString FabSourceNote;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWObstacleAssetRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Obstacle")
+	TSoftObjectPtr<UStaticMesh> StaticMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Obstacle")
+	float ScaleMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Obstacle")
+	float ZOffsetCm = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Obstacle")
+	FString FabSourceNote;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCharacterAssetRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString CharacterId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString Archetype;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString Race = TEXT("human");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	TSoftObjectPtr<USkeletalMesh> SkeletalMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	TSoftClassPtr<UAnimInstance> AnimBlueprint;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	TSoftObjectPtr<UTexture2D> PortraitTexture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString ReviewStatus = TEXT("pending_review");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character")
+	FString ConceptArtPath;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCreatureAssetRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	FString CreatureTemplateId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	TSoftObjectPtr<USkeletalMesh> SkeletalMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	float ScaleMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	FString ReviewStatus = TEXT("pending_review");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creature")
+	FString ConceptArtPath;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWSurfaceVFXRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surface")
+	FString SurfaceType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surface")
+	TSoftObjectPtr<UNiagaraSystem> NiagaraSystem;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surface")
+	TSoftObjectPtr<UMaterialInterface> DecalMaterial;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surface")
+	FLinearColor ColorTint = FLinearColor::White;
+};

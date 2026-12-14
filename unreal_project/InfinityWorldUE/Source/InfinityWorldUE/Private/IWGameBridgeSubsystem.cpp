@@ -1,0 +1,1230 @@
+#include "IWGameBridgeSubsystem.h"
+#include "InfinityWorldUE.h"
+#include "HttpModule.h"
+#include "Interfaces/IHttpResponse.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Sound/SoundWave.h"
+#include "Kismet/GameplayStatics.h"
+#include "Components/AudioComponent.h"
+#include "Engine/Texture2D.h"
+
+namespace
+{
+	bool ParseWavPcm16(const TArray<uint8>& WavBytes, uint32& OutSampleRate, uint16& OutNumChannels, const uint8*& OutPcmData, uint32& OutPcmSize)
+	{
+		if (WavBytes.Num() < 44) return false;
+		const uint8* Data = WavBytes.GetData();
+		if (FMemory::Memcmp(Data, "RIFF", 4) != 0 || FMemory::Memcmp(Data + 8, "WAVE", 4) != 0)
+		{
+			return false;
+		}
+
+		bool bHasFmt = false;
+		bool bHasData = false;
+		OutSampleRate = 24000;
+		OutNumChannels = 1;
+		OutPcmData = nullptr;
+		OutPcmSize = 0;
+
+		int32 Offset = 12;
+		while (Offset + 8 <= WavBytes.Num())
+		{
+			uint32 ChunkSize = 0;
+			FMemory::Memcpy(&ChunkSize, Data + Offset + 4, sizeof(uint32));
+			const int32 PayloadOffset = Offset + 8;
+			const uint32 SafeSize = static_cast<uint32>(FMath::Min<int64>(ChunkSize, FMath::Max<int64>(0, WavBytes.Num() - PayloadOffset)));
+
+			if (FMemory::Memcmp(Data + Offset, "fmt ", 4) == 0 && SafeSize >= 16)
+			{
+				uint16 AudioFormat = 0;
+				uint16 BitsPerSample = 0;
+				FMemory::Memcpy(&AudioFormat, Data + PayloadOffset, sizeof(uint16));
+				FMemory::Memcpy(&OutNumChannels, Data + PayloadOffset + 2, sizeof(uint16));
+				FMemory::Memcpy(&OutSampleRate, Data + PayloadOffset + 4, sizeof(uint32));
+				FMemory::Memcpy(&BitsPerSample, Data + PayloadOffset + 14, sizeof(uint16));
+				if (AudioFormat != 1 || BitsPerSample != 16 || OutNumChannels == 0 || OutSampleRate == 0)
+				{
+					return false;
+				}
+				bHasFmt = true;
+			}
+			else if (FMemory::Memcmp(Data + Offset, "data", 4) == 0 && SafeSize > 0)
+			{
+				OutPcmData = Data + PayloadOffset;
+				OutPcmSize = SafeSize;
+				bHasData = true;
+			}
+
+			const int64 Advance = 8 + static_cast<int64>(ChunkSize) + (ChunkSize & 1);
+			if (Advance <= 8 || Offset + Advance > WavBytes.Num() + 1) break;
+			Offset += static_cast<int32>(Advance);
+		}
+		return bHasFmt && bHasData && OutPcmData != nullptr && OutPcmSize > 0;
+	}
+
+	FString ResolvePortraitAssetKey(const FIWEntity& Ent)
+	{
+		const FString IdLower = Ent.Id.ToLower();
+		const FString ArchLower = Ent.Archetype.ToLower();
+		const FString TplLower = Ent.TemplateName.ToLower();
+
+		if (Ent.Faction == TEXT("party"))
+		{
+			if (ArchLower == TEXT("vanguard") || IdLower.Contains(TEXT("brannoc"))) return TEXT("brannoc_ironvow");
+			if (ArchLower == TEXT("shadowblade") || IdLower.Contains(TEXT("sable"))) return TEXT("sable_wren");
+			if (ArchLower == TEXT("arcanist") || IdLower.Contains(TEXT("ilyra"))) return TEXT("ilyra_vey");
+			if (ArchLower == TEXT("warden") || IdLower.Contains(TEXT("oswin"))) return TEXT("oswin_thale");
+			if (ArchLower == TEXT("ranger") || IdLower.Contains(TEXT("kaelan"))) return TEXT("kaelan_bramblethorne");
+			if (ArchLower == TEXT("bard") || IdLower.Contains(TEXT("lyra"))) return TEXT("lyra_featherquill");
+			if (ArchLower == TEXT("warlock") || IdLower.Contains(TEXT("malakor"))) return TEXT("malakor_the_bound");
+			if (ArchLower == TEXT("monk") || IdLower.Contains(TEXT("jian"))) return TEXT("master_jian");
+		}
+		if (TplLower == TEXT("sepulcher_lich") || TplLower == TEXT("lich_wraith") || TplLower.Contains(TEXT("lich")) || TplLower.Contains(TEXT("ghoul")) || TplLower.Contains(TEXT("wight")) || TplLower.Contains(TEXT("skeleton"))) return TEXT("sepulcher_lich");
+		if (TplLower == TEXT("mind_flayer") || TplLower.Contains(TEXT("intellect"))) return TEXT("mind_flayer");
+		if (TplLower == TEXT("beholder") || TplLower == TEXT("spectator")) return TEXT("beholder");
+		if (TplLower == TEXT("owlbear") || TplLower.Contains(TEXT("troll")) || TplLower.Contains(TEXT("bear"))) return TEXT("owlbear");
+		if (TplLower.Contains(TEXT("dragon")) || TplLower.Contains(TEXT("drake"))) return TEXT("ancient_dragon");
+		if (TplLower.Contains(TEXT("cultist")) || TplLower.Contains(TEXT("warlock")) || TplLower.Contains(TEXT("vampire")) || TplLower.Contains(TEXT("inquisitor")) || TplLower.Contains(TEXT("stalker")) || TplLower.Contains(TEXT("hag"))) return TEXT("malakor_the_bound");
+		if (TplLower.Contains(TEXT("knight")) || TplLower.Contains(TEXT("warlord")) || TplLower.Contains(TEXT("sentinel")) || TplLower.Contains(TEXT("githyanki"))) return TEXT("brannoc_ironvow");
+
+		// Deterministic portrait for any humanoid NPC
+		if (Ent.Faction == TEXT("npc") || Ent.bIsNpc)
+		{
+			static const TCHAR* NpcPortraits[] = {
+				TEXT("kaelan_bramblethorne"),
+				TEXT("sable_wren"),
+				TEXT("lyra_featherquill"),
+				TEXT("oswin_thale"),
+				TEXT("master_jian"),
+				TEXT("ilyra_vey")
+			};
+			const uint32 Hash = GetTypeHash(Ent.Id + Ent.Name);
+			return NpcPortraits[Hash % UE_ARRAY_COUNT(NpcPortraits)];
+		}
+		return TEXT("");
+	}
+}
+
+void UIWGameBridgeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	if (GConfig)
+	{
+		FString SavedKey;
+		if (GConfig->GetString(TEXT("InfinityWorld.Settings"), TEXT("GeminiApiKey"), SavedKey, GGameUserSettingsIni))
+		{
+			CustomGeminiApiKey = SavedKey.TrimStartAndEnd();
+		}
+	}
+	UE_LOG(LogInfinityWorld, Log, TEXT("IWGameBridgeSubsystem initialized (Server: %s)"), *ServerBaseUrl);
+}
+
+void UIWGameBridgeSubsystem::Deinitialize()
+{
+	StopNarrationAudio();
+	if (IsValid(ActiveMusicAudio))
+	{
+		ActiveMusicAudio->Stop();
+		ActiveMusicAudio = nullptr;
+	}
+	PortraitTextureCache.Empty();
+	Super::Deinitialize();
+}
+
+void UIWGameBridgeSubsystem::CheckHealth()
+{
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + TEXT("/api/health"));
+	Request->SetVerb(TEXT("GET"));
+	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			UIWGameBridgeSubsystem* Self = WeakThis.Get();
+			const bool bOk = bWasSuccessful && Resp.IsValid() && EHttpResponseCodes::IsOk(Resp->GetResponseCode());
+			const FString Body = Resp.IsValid() ? Resp->GetContentAsString() : TEXT("No response");
+			if (bOk)
+			{
+				TSharedPtr<FJsonObject> RootObj;
+				TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Body);
+				if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+				{
+					const TSharedPtr<FJsonObject>* ProvidersPtr = nullptr;
+					if (RootObj->TryGetObjectField(TEXT("providers"), ProvidersPtr) && ProvidersPtr && ProvidersPtr->IsValid())
+					{
+						bool bGemini = false;
+						if ((*ProvidersPtr)->TryGetBoolField(TEXT("gemini"), bGemini))
+						{
+							Self->bServerHasGeminiKey = bGemini;
+						}
+					}
+				}
+			}
+			Self->OnHealthChecked.Broadcast(bOk, Body);
+		});
+
+	Request->ProcessRequest();
+}
+
+bool UIWGameBridgeSubsystem::HasActiveGeminiKey() const
+{
+	return !CustomGeminiApiKey.TrimStartAndEnd().IsEmpty() || bServerHasGeminiKey;
+}
+
+void UIWGameBridgeSubsystem::SaveGeminiApiKey(const FString& NewKey)
+{
+	const FString Trimmed = NewKey.TrimStartAndEnd();
+	CustomGeminiApiKey = Trimmed;
+	if (GConfig)
+	{
+		GConfig->SetString(TEXT("InfinityWorld.Settings"), TEXT("GeminiApiKey"), *Trimmed, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+
+	if (Trimmed.IsEmpty())
+	{
+		CheckHealth();
+		return;
+	}
+
+	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
+	PayloadObj->SetStringField(TEXT("geminiApiKey"), Trimmed);
+	PayloadObj->SetStringField(TEXT("defaultProvider"), TEXT("gemini"));
+
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(PayloadObj, Writer);
+
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + TEXT("/api/settings"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetContentAsString(PayloadJson);
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			WeakThis->CheckHealth();
+		});
+	Request->ProcessRequest();
+	OnStatusMessage.Broadcast(TEXT("Gemini API key saved locally and synced with server."));
+}
+
+void UIWGameBridgeSubsystem::ClearGeminiApiKey()
+{
+	CustomGeminiApiKey.Empty();
+	if (GConfig)
+	{
+		GConfig->SetString(TEXT("InfinityWorld.Settings"), TEXT("GeminiApiKey"), TEXT(""), GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+	CheckHealth();
+	OnStatusMessage.Broadcast(TEXT("Cleared personal Gemini API key."));
+}
+
+void UIWGameBridgeSubsystem::StartNewGame(const FString& PayloadJson)
+{
+	SendJsonPost(TEXT("/api/new-game"), PayloadJson, false);
+}
+
+void UIWGameBridgeSubsystem::StartQuickCampaign(const FString& PremiseText)
+{
+	FIWHeroCreationSpec Spec;
+	Spec.PremiseText = PremiseText;
+	StartCustomCampaign(Spec);
+}
+
+void UIWGameBridgeSubsystem::StartCustomCampaign(const FIWHeroCreationSpec& Spec)
+{
+	TSharedRef<FJsonObject> RootObj = MakeShared<FJsonObject>();
+	TSharedRef<FJsonObject> CharObj = MakeShared<FJsonObject>();
+	CharObj->SetStringField(TEXT("name"), Spec.HeroName.IsEmpty() ? TEXT("Brannoc Ironvow") : Spec.HeroName);
+	CharObj->SetStringField(TEXT("archetype"), Spec.Archetype.IsEmpty() ? TEXT("vanguard") : Spec.Archetype.ToLower());
+	CharObj->SetStringField(TEXT("race"), Spec.Race.IsEmpty() ? TEXT("human") : Spec.Race.ToLower());
+	CharObj->SetStringField(TEXT("origin"), Spec.Origin.IsEmpty() ? TEXT("exiled_noble") : Spec.Origin.ToLower());
+	RootObj->SetObjectField(TEXT("character"), CharObj);
+
+	TSharedRef<FJsonObject> PremiseObj = MakeShared<FJsonObject>();
+	PremiseObj->SetStringField(TEXT("id"), TEXT("ue5_custom"));
+	PremiseObj->SetStringField(TEXT("title"), Spec.PremiseTitle.IsEmpty() ? TEXT("Chronicle of the Rift") : Spec.PremiseTitle);
+	PremiseObj->SetStringField(TEXT("theme"), Spec.PremiseTheme.IsEmpty() ? TEXT("premise_driven") : Spec.PremiseTheme.ToLower());
+	PremiseObj->SetStringField(TEXT("text"), Spec.PremiseText);
+	RootObj->SetObjectField(TEXT("premisePreset"), PremiseObj);
+
+	FString JsonStr;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonStr);
+	FJsonSerializer::Serialize(RootObj, Writer);
+
+	OnStatusMessage.Broadcast(FString::Printf(TEXT("Architecting '%s' with AI Game Master..."), *Spec.PremiseTitle));
+	SendJsonPost(TEXT("/api/new-game"), JsonStr, false);
+}
+
+void UIWGameBridgeSubsystem::SendDMAction(const FString& PayloadJson)
+{
+	SendJsonPost(TEXT("/api/chat"), PayloadJson, true);
+}
+
+void UIWGameBridgeSubsystem::SendPlayerAction(const FString& ActionText)
+{
+	const FString Trimmed = ActionText.TrimStartAndEnd();
+	if (Trimmed.IsEmpty()) return;
+
+	if (LastRawGameStateJson.IsEmpty())
+	{
+		LoadSampleCryptOffline();
+	}
+
+	TSharedPtr<FJsonObject> StateObj;
+	if (!LastRawGameStateJson.IsEmpty())
+	{
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(LastRawGameStateJson);
+		FJsonSerializer::Deserialize(Reader, StateObj);
+	}
+
+	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
+	PayloadObj->SetStringField(TEXT("message"), Trimmed);
+	if (!SelectedHeroId.IsEmpty())
+	{
+		PayloadObj->SetStringField(TEXT("activeEntityId"), SelectedHeroId);
+	}
+	if (StateObj.IsValid())
+	{
+		PayloadObj->SetObjectField(TEXT("state"), StateObj.ToSharedRef());
+	}
+
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(PayloadObj, Writer);
+
+	OnStatusMessage.Broadcast(FString::Printf(TEXT("AI DM resolving: \"%s\"..."), *Trimmed));
+	SendJsonPost(TEXT("/api/chat"), PayloadJson, true);
+}
+
+void UIWGameBridgeSubsystem::SendJsonPost(const FString& Endpoint, const FString& PayloadJson, bool bIsChatResponse)
+{
+	bIsBusy = true;
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + Endpoint);
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
+	const FString TrimmedKey = CustomGeminiApiKey.TrimStartAndEnd();
+	if (!TrimmedKey.IsEmpty())
+	{
+		Request->SetHeader(TEXT("x-gemini-api-key"), TrimmedKey);
+	}
+	Request->SetContentAsString(PayloadJson);
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis, bIsChatResponse, Endpoint](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			UIWGameBridgeSubsystem* Self = WeakThis.Get();
+			Self->bIsBusy = false;
+
+			if (!bWasSuccessful || !Resp.IsValid() || !EHttpResponseCodes::IsOk(Resp->GetResponseCode()))
+			{
+				const int32 Code = Resp.IsValid() ? Resp->GetResponseCode() : 0;
+				const FString ErrBody = Resp.IsValid() ? Resp->GetContentAsString() : TEXT("Server offline (start npm run dev on port 8787)");
+				UE_LOG(LogInfinityWorld, Warning, TEXT("HTTP POST %s failed (%d): %s"), *Endpoint, Code, *ErrBody);
+				Self->OnStatusMessage.Broadcast(FString::Printf(TEXT("AI DM %s (%d) — loaded offline sample or verify server on :8787"), *Endpoint, Code));
+				if (!bIsChatResponse && Self->CurrentScene.Id.IsEmpty())
+				{
+					Self->LoadSampleCryptOffline();
+				}
+				return;
+			}
+
+			const FString Body = Resp->GetContentAsString();
+			Self->ParseGameStateJson(Body);
+			Self->OnStatusMessage.Broadcast(TEXT("Live AI DM connected — click ground to move, enemies to attack, or type any action."));
+
+			TSharedPtr<FJsonObject> RootObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Body);
+			if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+			{
+				FString Narration;
+				if (RootObj->TryGetStringField(TEXT("narration"), Narration) && !Narration.IsEmpty())
+				{
+					Self->LastNarration = CleanDisplayMarkdown(Narration);
+					Self->OnDMNarrationReceived.Broadcast(Self->LastNarration);
+					if (Self->bVoiceNarrationEnabled)
+					{
+						Self->RequestNarrationAudio(Narration);
+					}
+				}
+				else if (!bIsChatResponse)
+				{
+					FString OpeningText;
+					const TArray<TSharedPtr<FJsonValue>>* LogArr = nullptr;
+					if (RootObj->TryGetArrayField(TEXT("log"), LogArr) && LogArr && LogArr->Num() > 0)
+					{
+						const TSharedPtr<FJsonObject> FirstEntry = (*LogArr)[0]->AsObject();
+						if (FirstEntry.IsValid())
+						{
+							FirstEntry->TryGetStringField(TEXT("text"), OpeningText);
+						}
+					}
+					if (OpeningText.IsEmpty())
+					{
+						RootObj->TryGetStringField(TEXT("premise"), OpeningText);
+					}
+					if (!OpeningText.IsEmpty())
+					{
+						Self->LastNarration = CleanDisplayMarkdown(OpeningText);
+						Self->OnDMNarrationReceived.Broadcast(Self->LastNarration);
+						if (Self->bVoiceNarrationEnabled)
+						{
+							Self->RequestNarrationAudio(OpeningText);
+						}
+					}
+				}
+
+				const TArray<TSharedPtr<FJsonValue>>* ChoicesArr = nullptr;
+				if (RootObj->TryGetArrayField(TEXT("choices"), ChoicesArr) && ChoicesArr)
+				{
+					Self->CurrentChoices.Empty();
+					for (const auto& Val : *ChoicesArr)
+					{
+						FString ChoiceStr;
+						if (Val->TryGetString(ChoiceStr) && !ChoiceStr.IsEmpty())
+						{
+							Self->CurrentChoices.Add(ChoiceStr);
+						}
+					}
+					Self->OnChoicesUpdated.Broadcast(Self->CurrentChoices);
+				}
+			}
+		});
+
+	Request->ProcessRequest();
+}
+
+bool UIWGameBridgeSubsystem::LoadSampleCryptOffline()
+{
+	const FString SamplePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SampleScenes"), TEXT("sunken_crypt_blueprint.json"));
+	const bool bLoaded = LoadSceneBlueprintFromFile(SamplePath);
+	if (bLoaded)
+	{
+		if (LastNarration.IsEmpty())
+		{
+			LastNarration = !CurrentScene.Description.IsEmpty()
+				? CleanDisplayMarkdown(CurrentScene.Description)
+				: TEXT("You descend into the Sunken Crypt of Ash. Cold torchlight dances over carved sarcophagi as shadows stir ahead.");
+		}
+		if (CurrentChoices.Num() == 0)
+		{
+			CurrentChoices = {
+				TEXT("Scout the central altar carefully"),
+				TEXT("Raise shields and advance toward the Ash Ghoul"),
+				TEXT("Scan the runes for arcane traps")
+			};
+		}
+		OnChoicesUpdated.Broadcast(CurrentChoices);
+		OnDMNarrationReceived.Broadcast(LastNarration);
+		OnStatusMessage.Broadcast(TEXT("Loaded Sunken Crypt of Ash — click ground to move, or enemies to engage."));
+		if (bVoiceNarrationEnabled)
+		{
+			RequestNarrationAudio(LastNarration);
+		}
+	}
+	else
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Could not open sample file: %s"), *SamplePath));
+	}
+	return bLoaded;
+}
+
+bool UIWGameBridgeSubsystem::LoadSceneBlueprintFromFile(const FString& FilePath)
+{
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *FilePath))
+	{
+		UE_LOG(LogInfinityWorld, Warning, TEXT("Failed to read SceneBlueprint JSON file: %s"), *FilePath);
+		return false;
+	}
+	return ParseGameStateJson(JsonStr);
+}
+
+bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
+{
+	TSharedPtr<FJsonObject> RootObj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
+	if (!FJsonSerializer::Deserialize(Reader, RootObj) || !RootObj.IsValid())
+	{
+		UE_LOG(LogInfinityWorld, Warning, TEXT("ParseGameStateJson: invalid JSON payload"));
+		return false;
+	}
+
+	const TSharedPtr<FJsonObject>* StatePtr = nullptr;
+	if (RootObj->TryGetObjectField(TEXT("state"), StatePtr) && StatePtr && StatePtr->IsValid())
+	{
+		FString StateJson;
+		TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&StateJson);
+		FJsonSerializer::Serialize((*StatePtr).ToSharedRef(), Writer);
+		LastRawGameStateJson = StateJson;
+	}
+	else
+	{
+		LastRawGameStateJson = JsonString;
+	}
+
+	const TSharedPtr<FJsonObject>* ActiveStateObj = (StatePtr && StatePtr->IsValid()) ? StatePtr : &RootObj;
+
+	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
+	{
+		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
+		EnsureSelectedHeroValid();
+		OnEntitiesUpdated.Broadcast(CurrentEntities);
+	}
+
+	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
+	{
+		ParseSceneObject(*ScenePtr, CurrentScene);
+		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
+		UpdateMusicForCurrentScene(false);
+	}
+	else if (RootObj->HasField(TEXT("obstacles")) && RootObj->HasField(TEXT("width")))
+	{
+		ParseSceneObject(RootObj, CurrentScene);
+		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
+		UpdateMusicForCurrentScene(false);
+	}
+
+	FString PremiseFallback;
+	if ((*ActiveStateObj)->TryGetStringField(TEXT("premise"), PremiseFallback) && !PremiseFallback.IsEmpty())
+	{
+		LastNarration = CleanDisplayMarkdown(PremiseFallback);
+	}
+
+	return true;
+}
+
+void UIWGameBridgeSubsystem::EnsureSelectedHeroValid()
+{
+	if (!SelectedHeroId.IsEmpty())
+	{
+		if (const FIWEntity* Existing = FindEntityById(SelectedHeroId))
+		{
+			if (Existing->Hp > 0 && Existing->Faction == TEXT("party"))
+			{
+				return;
+			}
+		}
+	}
+
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Faction == TEXT("party") && Ent.Hp > 0)
+		{
+			SelectedHeroId = Ent.Id;
+			OnSelectedHeroChanged.Broadcast(SelectedHeroId);
+			return;
+		}
+	}
+}
+
+void UIWGameBridgeSubsystem::SelectHero(const FString& EntityId)
+{
+	if (EntityId.IsEmpty()) return;
+	if (const FIWEntity* Ent = FindEntityById(EntityId))
+	{
+		SelectedHeroId = Ent->Id;
+		OnSelectedHeroChanged.Broadcast(SelectedHeroId);
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Selected %s (%s) — click ground to move or target to act."), *Ent->Name, *Ent->Archetype));
+	}
+}
+
+const FIWEntity* UIWGameBridgeSubsystem::FindEntityById(const FString& EntityId) const
+{
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Id == EntityId) return &Ent;
+	}
+	return nullptr;
+}
+
+FString UIWGameBridgeSubsystem::GetSelectedHeroName() const
+{
+	if (const FIWEntity* Hero = FindEntityById(SelectedHeroId))
+	{
+		return Hero->Name;
+	}
+	return TEXT("The party");
+}
+
+bool UIWGameBridgeSubsystem::IsCellWalkable(int32 CellX, int32 CellZ) const
+{
+	if (CurrentScene.Id.IsEmpty()) return false;
+	if (CellX < 0 || CellZ < 0 || CellX >= CurrentScene.Width || CellZ >= CurrentScene.Depth)
+	{
+		return false;
+	}
+	for (const FIWObstacle& Obs : CurrentScene.Obstacles)
+	{
+		const int32 MaxX = Obs.X + FMath::Max(1, Obs.W) - 1;
+		const int32 MaxZ = Obs.Z + FMath::Max(1, Obs.D) - 1;
+		if (CellX >= Obs.X && CellX <= MaxX && CellZ >= Obs.Z && CellZ <= MaxZ)
+		{
+			return false;
+		}
+	}
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Hp > 0 && Ent.X == CellX && Ent.Z == CellZ)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void UIWGameBridgeSubsystem::PatchEntityCoordinatesInRawJson(const FString& EntityId, int32 CellX, int32 CellZ)
+{
+	if (LastRawGameStateJson.IsEmpty()) return;
+	TSharedPtr<FJsonObject> StateObj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(LastRawGameStateJson);
+	if (!FJsonSerializer::Deserialize(Reader, StateObj) || !StateObj.IsValid()) return;
+
+	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
+	if (StateObj->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
+	{
+		const TSharedPtr<FJsonObject>* TargetPtr = nullptr;
+		if ((*EntitiesPtr)->TryGetObjectField(EntityId, TargetPtr) && TargetPtr && TargetPtr->IsValid())
+		{
+			(*TargetPtr)->SetNumberField(TEXT("x"), CellX);
+			(*TargetPtr)->SetNumberField(TEXT("z"), CellZ);
+			FString UpdatedJson;
+			TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&UpdatedJson);
+			FJsonSerializer::Serialize(StateObj.ToSharedRef(), Writer);
+			LastRawGameStateJson = UpdatedJson;
+		}
+	}
+}
+
+bool UIWGameBridgeSubsystem::MoveSelectedHeroToCell(int32 CellX, int32 CellZ)
+{
+	EnsureSelectedHeroValid();
+	if (SelectedHeroId.IsEmpty() || !IsCellWalkable(CellX, CellZ))
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Tile (%d, %d) is blocked or out of bounds."), CellX, CellZ));
+		return false;
+	}
+
+	for (FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Id == SelectedHeroId)
+		{
+			Ent.X = CellX;
+			Ent.Z = CellZ;
+			PatchEntityCoordinatesInRawJson(Ent.Id, CellX, CellZ);
+			OnEntityMoved.Broadcast(Ent.Id, CellX, CellZ);
+			OnStatusMessage.Broadcast(FString::Printf(TEXT("%s moved to tile (%d, %d)."), *Ent.Name, CellX, CellZ));
+			return true;
+		}
+	}
+	return false;
+}
+
+void UIWGameBridgeSubsystem::AttackEntity(const FIWEntity& Target)
+{
+	EnsureSelectedHeroValid();
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("attack"), Target.X, Target.Z);
+	UpdateMusicForCurrentScene(true);
+	const FString HeroName = GetSelectedHeroName();
+	SendPlayerAction(FString::Printf(TEXT("%s attacks %s at (%d, %d) with full tactical force!"), *HeroName, *Target.Name, Target.X, Target.Z));
+}
+
+void UIWGameBridgeSubsystem::TalkToEntity(const FIWEntity& Target)
+{
+	EnsureSelectedHeroValid();
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Target.X, Target.Z);
+	const FString HeroName = GetSelectedHeroName();
+	SendPlayerAction(FString::Printf(TEXT("%s approaches and speaks with %s."), *HeroName, *Target.Name));
+}
+
+void UIWGameBridgeSubsystem::InteractWithObject(const FIWInteractable& Target)
+{
+	EnsureSelectedHeroValid();
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Target.X, Target.Z);
+	const FString HeroName = GetSelectedHeroName();
+	const FString Label = Target.Name.IsEmpty() ? Target.Type : Target.Name;
+	SendPlayerAction(FString::Printf(TEXT("%s inspects and interacts with the %s at (%d, %d)."), *HeroName, *Label, Target.X, Target.Z));
+}
+
+void UIWGameBridgeSubsystem::AttackNearestEnemy()
+{
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	const FIWEntity* BestEnemy = nullptr;
+	int32 BestDist = MAX_int32;
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
+		{
+			const int32 Dist = Hero ? FMath::Max(FMath::Abs(Ent.X - Hero->X), FMath::Abs(Ent.Z - Hero->Z)) : 0;
+			if (Dist < BestDist)
+			{
+				BestDist = Dist;
+				BestEnemy = &Ent;
+			}
+		}
+	}
+	if (BestEnemy)
+	{
+		AttackEntity(*BestEnemy);
+	}
+	else
+	{
+		EnsureSelectedHeroValid();
+		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("attack"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+		SendPlayerAction(FString::Printf(TEXT("%s readies a weapon and scans for threats."), *GetSelectedHeroName()));
+	}
+}
+
+void UIWGameBridgeSubsystem::CastSignatureSpell()
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	SendPlayerAction(FString::Printf(TEXT("%s channels their signature spell or class technique toward the danger ahead!"), *GetSelectedHeroName()));
+}
+
+void UIWGameBridgeSubsystem::InspectRoom()
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	SendPlayerAction(FString::Printf(TEXT("%s carefully inspects the room for hidden traps, secret doors, and ancient inscriptions."), *GetSelectedHeroName()));
+}
+
+void UIWGameBridgeSubsystem::ParleyNearest()
+{
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if ((Ent.Faction == TEXT("npc") || Ent.Faction == TEXT("enemy")) && Ent.Hp > 0)
+		{
+			TalkToEntity(Ent);
+			return;
+		}
+	}
+	SendPlayerAction(FString::Printf(TEXT("%s calls out into the chamber, seeking parley."), *GetSelectedHeroName()));
+}
+
+void UIWGameBridgeSubsystem::InteractNearest()
+{
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	const FIWInteractable* BestObj = nullptr;
+	int32 BestDist = MAX_int32;
+	for (const FIWInteractable& Item : CurrentScene.Interactables)
+	{
+		if (Item.bHidden) continue;
+		const int32 Dist = Hero ? FMath::Max(FMath::Abs(Item.X - Hero->X), FMath::Abs(Item.Z - Hero->Z)) : 0;
+		if (Dist < BestDist)
+		{
+			BestDist = Dist;
+			BestObj = &Item;
+		}
+	}
+	if (BestObj)
+	{
+		InteractWithObject(*BestObj);
+	}
+	else
+	{
+		InspectRoom();
+	}
+}
+
+void UIWGameBridgeSubsystem::ShortRestParty()
+{
+	EnsureSelectedHeroValid();
+	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
+	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	SendPlayerAction(TEXT("The party pauses to take a short rest, binding wounds and recovering strength."));
+}
+
+UTexture2D* UIWGameBridgeSubsystem::GetOrLoadPortraitByArchetype(const FString& Archetype)
+{
+	const FString ArchLower = Archetype.ToLower();
+	FString Key = TEXT("brannoc_ironvow");
+	if (ArchLower == TEXT("shadowblade")) Key = TEXT("sable_wren");
+	else if (ArchLower == TEXT("arcanist")) Key = TEXT("ilyra_vey");
+	else if (ArchLower == TEXT("warden")) Key = TEXT("oswin_thale");
+	else if (ArchLower == TEXT("ranger")) Key = TEXT("kaelan_bramblethorne");
+	else if (ArchLower == TEXT("bard")) Key = TEXT("lyra_featherquill");
+	else if (ArchLower == TEXT("warlock")) Key = TEXT("malakor_the_bound");
+	else if (ArchLower == TEXT("monk")) Key = TEXT("master_jian");
+
+	if (TObjectPtr<UTexture2D>* Cached = PortraitTextureCache.Find(Key))
+	{
+		return Cached->Get();
+	}
+
+	const FString AssetPath = FString::Printf(TEXT("/Game/InfinityWorld/Portraits/T_Portrait_%s.T_Portrait_%s"), *Key, *Key);
+	if (UTexture2D* Tex = Cast<UTexture2D>(StaticLoadObject(UTexture2D::StaticClass(), nullptr, *AssetPath)))
+	{
+		PortraitTextureCache.Add(Key, Tex);
+		return Tex;
+	}
+	return nullptr;
+}
+
+UTexture2D* UIWGameBridgeSubsystem::GetOrLoadPortraitForEntity(const FIWEntity& Ent)
+{
+	const FString Key = ResolvePortraitAssetKey(Ent);
+	if (Key.IsEmpty()) return nullptr;
+
+	if (TObjectPtr<UTexture2D>* Cached = PortraitTextureCache.Find(Key))
+	{
+		return Cached->Get();
+	}
+
+	const FString AssetPath = FString::Printf(TEXT("/Game/InfinityWorld/Portraits/T_Portrait_%s.T_Portrait_%s"), *Key, *Key);
+	if (UTexture2D* Tex = Cast<UTexture2D>(StaticLoadObject(UTexture2D::StaticClass(), nullptr, *AssetPath)))
+	{
+		PortraitTextureCache.Add(Key, Tex);
+		return Tex;
+	}
+	return nullptr;
+}
+
+UTexture2D* UIWGameBridgeSubsystem::LoadUiTexture(const FString& AssetName)
+{
+	if (AssetName.IsEmpty()) return nullptr;
+	const FString CacheKey = TEXT("UI_") + AssetName;
+	if (TObjectPtr<UTexture2D>* Cached = PortraitTextureCache.Find(CacheKey))
+	{
+		return Cached->Get();
+	}
+	const FString AssetPath = FString::Printf(TEXT("/Game/InfinityWorld/UI/%s.%s"), *AssetName, *AssetName);
+	if (UTexture2D* Tex = Cast<UTexture2D>(StaticLoadObject(UTexture2D::StaticClass(), nullptr, *AssetPath)))
+	{
+		PortraitTextureCache.Add(CacheKey, Tex);
+		return Tex;
+	}
+	return nullptr;
+}
+
+FString UIWGameBridgeSubsystem::CleanDisplayMarkdown(const FString& RawText)
+{
+	FString Out = RawText;
+	Out.ReplaceInline(TEXT("**"), TEXT(""));
+	Out.ReplaceInline(TEXT("*"), TEXT(""));
+	Out.ReplaceInline(TEXT("`"), TEXT(""));
+	Out.ReplaceInline(TEXT("### "), TEXT(""));
+	Out.ReplaceInline(TEXT("## "), TEXT(""));
+	Out.ReplaceInline(TEXT("# "), TEXT(""));
+	return Out.TrimStartAndEnd();
+}
+
+FString UIWGameBridgeSubsystem::SanitizeForSpeech(const FString& RawText)
+{
+	FString Out = CleanDisplayMarkdown(RawText);
+	Out.ReplaceInline(TEXT("_"), TEXT(" "));
+	Out.ReplaceInline(TEXT("—"), TEXT(", "));
+	return Out.TrimStartAndEnd();
+}
+
+void UIWGameBridgeSubsystem::RequestNarrationAudio(const FString& Text)
+{
+	const FString CleanText = SanitizeForSpeech(Text).Left(1200);
+	if (CleanText.IsEmpty()) return;
+
+	StopNarrationAudio();
+
+	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
+	PayloadObj->SetStringField(TEXT("text"), CleanText);
+	PayloadObj->SetStringField(TEXT("voice"), NarratorVoice.IsEmpty() ? TEXT("onyx") : NarratorVoice);
+
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(PayloadObj, Writer);
+
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + TEXT("/api/tts"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	const FString TrimmedKey = CustomGeminiApiKey.TrimStartAndEnd();
+	if (!TrimmedKey.IsEmpty())
+	{
+		Request->SetHeader(TEXT("x-gemini-api-key"), TrimmedKey);
+	}
+	Request->SetContentAsString(PayloadJson);
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			UIWGameBridgeSubsystem* Self = WeakThis.Get();
+
+			if (!bWasSuccessful || !Resp.IsValid() || !EHttpResponseCodes::IsOk(Resp->GetResponseCode()))
+			{
+				UE_LOG(LogInfinityWorld, Warning, TEXT("TTS request failed — start npm run dev on :8787 for free Kokoro/Gemini narration."));
+				return;
+			}
+
+			const TArray<uint8>& Bytes = Resp->GetContent();
+			uint32 SampleRate = 24000;
+			uint16 NumChannels = 1;
+			const uint8* PcmData = nullptr;
+			uint32 PcmSize = 0;
+
+			if (!ParseWavPcm16(Bytes, SampleRate, NumChannels, PcmData, PcmSize))
+			{
+				UE_LOG(LogInfinityWorld, Warning, TEXT("TTS response was not valid PCM16 WAV (%d bytes)"), Bytes.Num());
+				return;
+			}
+
+			USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+			if (!SoundWave) return;
+
+			SoundWave->SetSampleRate(SampleRate);
+			SoundWave->NumChannels = NumChannels;
+			SoundWave->Duration = static_cast<float>(PcmSize) / static_cast<float>(SampleRate * NumChannels * 2);
+			SoundWave->SoundGroup = SOUNDGROUP_Voice;
+			SoundWave->bLooping = false;
+			SoundWave->QueueAudio(PcmData, PcmSize);
+
+			UWorld* World = Self->GetWorld();
+			if (World)
+			{
+				Self->StopNarrationAudio();
+				Self->ActiveNarratorAudio = UGameplayStatics::SpawnSound2D(World, SoundWave, 1.0f, 1.0f, 0.0f, nullptr, false, true);
+				if (IsValid(Self->ActiveNarratorAudio))
+				{
+					Self->ActiveNarratorAudio->OnAudioFinished.AddDynamic(Self, &UIWGameBridgeSubsystem::HandleNarratorAudioFinished);
+					if (IsValid(Self->ActiveMusicAudio) && Self->bMusicEnabled)
+					{
+						Self->ActiveMusicAudio->AdjustVolume(0.35f, Self->MusicVolume * 0.28f);
+					}
+				}
+			}
+		});
+
+	Request->ProcessRequest();
+}
+
+void UIWGameBridgeSubsystem::HandleNarratorAudioFinished()
+{
+	if (IsValid(ActiveMusicAudio) && bMusicEnabled)
+	{
+		ActiveMusicAudio->AdjustVolume(0.85f, MusicVolume);
+	}
+}
+
+void UIWGameBridgeSubsystem::StopNarrationAudio()
+{
+	if (IsValid(ActiveNarratorAudio))
+	{
+		ActiveNarratorAudio->OnAudioFinished.RemoveDynamic(this, &UIWGameBridgeSubsystem::HandleNarratorAudioFinished);
+		ActiveNarratorAudio->Stop();
+		ActiveNarratorAudio = nullptr;
+	}
+	HandleNarratorAudioFinished();
+}
+
+void UIWGameBridgeSubsystem::PlayMusicTrack(const FString& TrackKey)
+{
+	if (!bMusicEnabled || TrackKey.IsEmpty()) return;
+	if (CurrentMusicTrackKey == TrackKey && IsValid(ActiveMusicAudio) && ActiveMusicAudio->IsPlaying())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	const FString AssetPath = FString::Printf(TEXT("/Game/InfinityWorld/Audio/Music/%s.%s"), *TrackKey, *TrackKey);
+	USoundWave* Wave = Cast<USoundWave>(StaticLoadObject(USoundWave::StaticClass(), nullptr, *AssetPath));
+	if (!Wave)
+	{
+		UE_LOG(LogInfinityWorld, Log, TEXT("Soundtrack track not yet imported: %s"), *AssetPath);
+		return;
+	}
+
+	Wave->bLooping = true;
+	if (IsValid(ActiveMusicAudio))
+	{
+		ActiveMusicAudio->FadeOut(1.1f, 0.0f);
+		ActiveMusicAudio = nullptr;
+	}
+
+	const float TargetVol = (IsValid(ActiveNarratorAudio) && ActiveNarratorAudio->IsPlaying())
+		? MusicVolume * 0.28f
+		: MusicVolume;
+	ActiveMusicAudio = UGameplayStatics::SpawnSound2D(World, Wave, TargetVol, 1.0f, 0.0f, nullptr, false, true);
+	if (IsValid(ActiveMusicAudio))
+	{
+		ActiveMusicAudio->FadeIn(1.4f, TargetVol);
+		CurrentMusicTrackKey = TrackKey;
+	}
+}
+
+void UIWGameBridgeSubsystem::UpdateMusicForCurrentScene(bool bInCombat)
+{
+	if (!bMusicEnabled) return;
+	if (CurrentScene.Id.IsEmpty())
+	{
+		PlayMusicTrack(TEXT("01_main_theme"));
+		return;
+	}
+
+	if (bInCombat)
+	{
+		bool bBossAlive = false;
+		for (const FIWEntity& Ent : CurrentEntities)
+		{
+			if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
+			{
+				const FString T = Ent.TemplateName.ToLower();
+				if (T.Contains(TEXT("lich")) || T.Contains(TEXT("dragon")) || T.Contains(TEXT("beholder")) ||
+					T.Contains(TEXT("mind_flayer")) || T.Contains(TEXT("hydra")) || T.Contains(TEXT("pit_lord")) ||
+					T.Contains(TEXT("kraken")) || T.Contains(TEXT("colossus")))
+				{
+					bBossAlive = true;
+					break;
+				}
+			}
+		}
+		PlayMusicTrack(bBossAlive ? TEXT("07_boss_battle") : TEXT("06_tactical_combat"));
+		return;
+	}
+
+	const FString T = CurrentScene.Theme.ToLower();
+	if (T.Contains(TEXT("tavern")) || T.Contains(TEXT("village")) || T.Contains(TEXT("city")))
+	{
+		PlayMusicTrack(TEXT("03_tavern_camp"));
+	}
+	else if (T.Contains(TEXT("forest")) || T.Contains(TEXT("swamp")) || T.Contains(TEXT("island")) || T.Contains(TEXT("plains")) || T.Contains(TEXT("mountain")))
+	{
+		PlayMusicTrack(TEXT("04_whispering_woods"));
+	}
+	else if (T.Contains(TEXT("sanguine")) || T.Contains(TEXT("abyss")) || T.Contains(TEXT("astral")) || T.Contains(TEXT("void")) || T.Contains(TEXT("volcan")))
+	{
+		PlayMusicTrack(TEXT("05_abyssal_court"));
+	}
+	else
+	{
+		PlayMusicTrack(TEXT("02_sunken_crypt"));
+	}
+}
+
+void UIWGameBridgeSubsystem::SetMusicEnabled(bool bEnabled)
+{
+	bMusicEnabled = bEnabled;
+	if (!bMusicEnabled)
+	{
+		if (IsValid(ActiveMusicAudio))
+		{
+			ActiveMusicAudio->FadeOut(0.45f, 0.0f);
+			ActiveMusicAudio = nullptr;
+		}
+		CurrentMusicTrackKey.Empty();
+	}
+	else
+	{
+		UpdateMusicForCurrentScene(false);
+	}
+}
+
+void UIWGameBridgeSubsystem::ParseSceneObject(const TSharedPtr<FJsonObject>& SceneObj, FIWSceneBlueprint& OutScene) const
+{
+	OutScene = FIWSceneBlueprint();
+	SceneObj->TryGetStringField(TEXT("id"), OutScene.Id);
+	SceneObj->TryGetStringField(TEXT("name"), OutScene.Name);
+	SceneObj->TryGetStringField(TEXT("description"), OutScene.Description);
+	SceneObj->TryGetStringField(TEXT("theme"), OutScene.Theme);
+	SceneObj->TryGetNumberField(TEXT("width"), OutScene.Width);
+	SceneObj->TryGetNumberField(TEXT("depth"), OutScene.Depth);
+	SceneObj->TryGetStringField(TEXT("floorColor"), OutScene.FloorColor);
+
+	const TSharedPtr<FJsonObject>* AmbientPtr = nullptr;
+	if (SceneObj->TryGetObjectField(TEXT("ambient"), AmbientPtr) && AmbientPtr && AmbientPtr->IsValid())
+	{
+		(*AmbientPtr)->TryGetStringField(TEXT("skyColor"), OutScene.Ambient.SkyColor);
+		(*AmbientPtr)->TryGetStringField(TEXT("groundColor"), OutScene.Ambient.GroundColor);
+		(*AmbientPtr)->TryGetStringField(TEXT("fogColor"), OutScene.Ambient.FogColor);
+		double FogDensityVal = 0.025;
+		if ((*AmbientPtr)->TryGetNumberField(TEXT("fogDensity"), FogDensityVal))
+		{
+			OutScene.Ambient.FogDensity = static_cast<float>(FogDensityVal);
+		}
+		(*AmbientPtr)->TryGetStringField(TEXT("sunColor"), OutScene.Ambient.SunColor);
+		double SunIntVal = 1.0;
+		if ((*AmbientPtr)->TryGetNumberField(TEXT("sunIntensity"), SunIntVal))
+		{
+			OutScene.Ambient.SunIntensity = static_cast<float>(SunIntVal);
+		}
+		(*AmbientPtr)->TryGetStringField(TEXT("timeOfDay"), OutScene.Ambient.TimeOfDay);
+		(*AmbientPtr)->TryGetStringField(TEXT("fogLevel"), OutScene.Ambient.FogLevel);
+		(*AmbientPtr)->TryGetStringField(TEXT("skyPreset"), OutScene.Ambient.SkyPreset);
+		(*AmbientPtr)->TryGetStringField(TEXT("weather"), OutScene.Ambient.Weather);
+		(*AmbientPtr)->TryGetStringField(TEXT("landmarkVista"), OutScene.Ambient.LandmarkVista);
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ObstaclesArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("obstacles"), ObstaclesArr))
+	{
+		for (const auto& Val : *ObstaclesArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWObstacle Item;
+			Obj->TryGetStringField(TEXT("type"), Item.Type);
+			Obj->TryGetNumberField(TEXT("x"), Item.X);
+			Obj->TryGetNumberField(TEXT("z"), Item.Z);
+			Obj->TryGetNumberField(TEXT("w"), Item.W);
+			Obj->TryGetNumberField(TEXT("d"), Item.D);
+			double HVal = 1.5;
+			if (Obj->TryGetNumberField(TEXT("h"), HVal)) Item.H = static_cast<float>(HVal);
+			double RotVal = 0.0;
+			if (Obj->TryGetNumberField(TEXT("rot"), RotVal)) Item.Rot = static_cast<float>(RotVal);
+			Obj->TryGetStringField(TEXT("wallStyle"), Item.WallStyle);
+			OutScene.Obstacles.Add(Item);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* InteractablesArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("interactables"), InteractablesArr))
+	{
+		for (const auto& Val : *InteractablesArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWInteractable Item;
+			Obj->TryGetStringField(TEXT("id"), Item.Id);
+			Obj->TryGetStringField(TEXT("type"), Item.Type);
+			Obj->TryGetNumberField(TEXT("x"), Item.X);
+			Obj->TryGetNumberField(TEXT("z"), Item.Z);
+			Obj->TryGetStringField(TEXT("name"), Item.Name);
+			Obj->TryGetStringField(TEXT("description"), Item.Description);
+			Obj->TryGetStringField(TEXT("state"), Item.State);
+			Obj->TryGetBoolField(TEXT("hidden"), Item.bHidden);
+			double RotVal = 0.0;
+			if (Obj->TryGetNumberField(TEXT("rot"), RotVal)) Item.Rot = static_cast<float>(RotVal);
+			OutScene.Interactables.Add(Item);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* LightsArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("lights"), LightsArr))
+	{
+		for (const auto& Val : *LightsArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWSceneLight Item;
+			double Num = 0.0;
+			if (Obj->TryGetNumberField(TEXT("x"), Num)) Item.X = static_cast<float>(Num);
+			if (Obj->TryGetNumberField(TEXT("z"), Num)) Item.Z = static_cast<float>(Num);
+			if (Obj->TryGetNumberField(TEXT("y"), Num)) Item.Y = static_cast<float>(Num);
+			Obj->TryGetStringField(TEXT("color"), Item.Color);
+			if (Obj->TryGetNumberField(TEXT("intensity"), Num)) Item.Intensity = static_cast<float>(Num);
+			Obj->TryGetStringField(TEXT("kind"), Item.Kind);
+			Obj->TryGetBoolField(TEXT("pulse"), Item.bPulse);
+			OutScene.Lights.Add(Item);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SpawnsArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("partySpawns"), SpawnsArr))
+	{
+		for (const auto& Val : *SpawnsArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWGridPoint Pt;
+			Obj->TryGetNumberField(TEXT("x"), Pt.X);
+			Obj->TryGetNumberField(TEXT("z"), Pt.Z);
+			OutScene.PartySpawns.Add(Pt);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ExitsArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("exits"), ExitsArr))
+	{
+		for (const auto& Val : *ExitsArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWExit Item;
+			Obj->TryGetStringField(TEXT("id"), Item.Id);
+			Obj->TryGetNumberField(TEXT("x"), Item.X);
+			Obj->TryGetNumberField(TEXT("z"), Item.Z);
+			Obj->TryGetStringField(TEXT("label"), Item.Label);
+			Obj->TryGetStringField(TEXT("leadsTo"), Item.LeadsTo);
+			Obj->TryGetBoolField(TEXT("locked"), Item.bLocked);
+			OutScene.Exits.Add(Item);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* HeightsArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("heights"), HeightsArr))
+	{
+		for (const auto& Val : *HeightsArr)
+		{
+			OutScene.Heights.Add(static_cast<int32>(Val->AsNumber()));
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SurfacesArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("surfaces"), SurfacesArr))
+	{
+		for (const auto& Val : *SurfacesArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWSurfaceTile Item;
+			Obj->TryGetNumberField(TEXT("x"), Item.X);
+			Obj->TryGetNumberField(TEXT("z"), Item.Z);
+			Obj->TryGetStringField(TEXT("type"), Item.Type);
+			OutScene.Surfaces.Add(Item);
+		}
+	}
+}
+
+void UIWGameBridgeSubsystem::ParseEntitiesObject(const TSharedPtr<FJsonObject>& EntitiesObj, TArray<FIWEntity>& OutEntities) const
+{
+	OutEntities.Empty();
+	for (const auto& Pair : EntitiesObj->Values)
+	{
+		const TSharedPtr<FJsonObject> Obj = Pair.Value->AsObject();
+		if (!Obj.IsValid()) continue;
+		FIWEntity Ent;
+		Ent.Id = Pair.Key;
+		Obj->TryGetStringField(TEXT("id"), Ent.Id);
+		Obj->TryGetStringField(TEXT("name"), Ent.Name);
+		Obj->TryGetStringField(TEXT("faction"), Ent.Faction);
+		Obj->TryGetStringField(TEXT("archetype"), Ent.Archetype);
+		Obj->TryGetStringField(TEXT("template"), Ent.TemplateName);
+		Obj->TryGetStringField(TEXT("race"), Ent.Race);
+		Obj->TryGetNumberField(TEXT("x"), Ent.X);
+		Obj->TryGetNumberField(TEXT("z"), Ent.Z);
+		Obj->TryGetNumberField(TEXT("hp"), Ent.Hp);
+		Obj->TryGetNumberField(TEXT("maxHp"), Ent.MaxHp);
+		Obj->TryGetNumberField(TEXT("defense"), Ent.Defense);
+		Obj->TryGetNumberField(TEXT("speed"), Ent.Speed);
+		Obj->TryGetNumberField(TEXT("level"), Ent.Level);
+		Obj->TryGetStringField(TEXT("color"), Ent.Color);
+		Obj->TryGetBoolField(TEXT("isBoss"), Ent.bIsBoss);
+		Obj->TryGetBoolField(TEXT("isPlayer"), Ent.bIsPlayer);
+		Obj->TryGetBoolField(TEXT("isNpc"), Ent.bIsNpc);
+		OutEntities.Add(Ent);
+	}
+}

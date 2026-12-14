@@ -1,0 +1,178 @@
+[
+  {
+    "Name": "crypt",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_Flagstone_01.SM_Flagstone_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_GothicWall_01.SM_GothicWall_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_CryptStone_Dark.MI_CryptStone_Dark",
+    "PostProcessTint": { "R": 0.72, "G": 0.78, "B": 0.90, "A": 1.0 },
+    "FogColor": { "R": 0.05, "G": 0.06, "B": 0.09, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.42, "G": 0.48, "B": 0.65, "A": 1.0 },
+    "DefaultSkyPreset": "moonlit_night",
+    "FabSourceNote": "Free: Quixel Dark Ruins + Megascans Gothic Stone"
+  },
+  {
+    "Name": "ruins",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_RuinedTile_01.SM_RuinedTile_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_RuinedArch_01.SM_RuinedArch_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_MossyStone_01.MI_MossyStone_01",
+    "PostProcessTint": { "R": 0.80, "G": 0.84, "B": 0.92, "A": 1.0 },
+    "FogColor": { "R": 0.08, "G": 0.09, "B": 0.12, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.55, "G": 0.60, "B": 0.74, "A": 1.0 },
+    "DefaultSkyPreset": "storm_tempest",
+    "FabSourceNote": "Free: Quixel Dark Ruins official UE5 sample"
+  },
+  {
+    "Name": "sanguine",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_ObsidianFloor_01.SM_ObsidianFloor_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_GothicPillar_01.SM_GothicPillar_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_DarkMarble_01.MI_DarkMarble_01",
+    "PostProcessTint": { "R": 0.95, "G": 0.68, "B": 0.72, "A": 1.0 },
+    "FogColor": { "R": 0.10, "G": 0.03, "B": 0.04, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.68, "G": 0.30, "B": 0.36, "A": 1.0 },
+    "DefaultSkyPreset": "blood_moon",
+    "FabSourceNote": "Free: Quixel Dark Ruins + Megascans Dark Marble"
+  },
+  {
+    "Name": "castle",
+    "FloorMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_CastleStone_01.SM_CastleStone_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_Battlement_01.SM_Battlement_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_MedievalCobble.MI_MedievalCobble",
+    "PostProcessTint": { "R": 0.85, "G": 0.87, "B": 0.92, "A": 1.0 },
+    "FogColor": { "R": 0.09, "G": 0.10, "B": 0.13, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.58, "G": 0.60, "B": 0.68, "A": 1.0 },
+    "DefaultSkyPreset": "storm_tempest",
+    "FabSourceNote": "Free: Dark Ruins + Fab Free Dungeon Kit"
+  },
+  {
+    "Name": "cavern",
+    "FloorMesh": "/Game/FabFree/SoulCave/Meshes/SM_CaveFloor_01.SM_CaveFloor_01",
+    "WallMesh": "/Game/FabFree/SoulCave/Meshes/SM_CaveWall_01.SM_CaveWall_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_WetLimestone.MI_WetLimestone",
+    "PostProcessTint": { "R": 0.72, "G": 0.82, "B": 0.98, "A": 1.0 },
+    "FogColor": { "R": 0.04, "G": 0.06, "B": 0.10, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.38, "G": 0.48, "B": 0.70, "A": 1.0 },
+    "DefaultSkyPreset": "abyssal_void",
+    "FabSourceNote": "Free: Epic Soul: Cave + Megascans Limestone"
+  },
+  {
+    "Name": "swamp",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_MudGround_01.SM_MudGround_01",
+    "WallMesh": "/Game/FabFree/Megascans/Meshes/SM_DeadwoodTree_01.SM_DeadwoodTree_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_BogMud_01.MI_BogMud_01",
+    "PostProcessTint": { "R": 0.78, "G": 0.88, "B": 0.74, "A": 1.0 },
+    "FogColor": { "R": 0.07, "G": 0.10, "B": 0.07, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.45, "G": 0.58, "B": 0.42, "A": 1.0 },
+    "DefaultSkyPreset": "moonlit_night",
+    "FabSourceNote": "Free: Megascans Bog/Deadwood + Dark Ruins Puddles"
+  },
+  {
+    "Name": "abyssal",
+    "FloorMesh": "/Game/FabFree/SoulCave/Meshes/SM_ObsidianCrag_01.SM_ObsidianCrag_01",
+    "WallMesh": "/Game/FabFree/SoulCave/Meshes/SM_BasaltSpire_01.SM_BasaltSpire_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_CharredBasalt.MI_CharredBasalt",
+    "PostProcessTint": { "R": 0.98, "G": 0.62, "B": 0.54, "A": 1.0 },
+    "FogColor": { "R": 0.11, "G": 0.03, "B": 0.02, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.75, "G": 0.28, "B": 0.20, "A": 1.0 },
+    "DefaultSkyPreset": "crimson_eclipse",
+    "FabSourceNote": "Free: Epic Soul: Cave + Megascans Basalt + Niagara Fire"
+  },
+  {
+    "Name": "forest",
+    "FloorMesh": "/Game/FabFree/Megascans/Meshes/SM_ForestFloor_01.SM_ForestFloor_01",
+    "WallMesh": "/Game/FabFree/Megascans/Meshes/SM_DarkPine_01.SM_DarkPine_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_ForestMoss.MI_ForestMoss",
+    "PostProcessTint": { "R": 0.82, "G": 0.90, "B": 0.82, "A": 1.0 },
+    "FogColor": { "R": 0.06, "G": 0.09, "B": 0.08, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.50, "G": 0.62, "B": 0.54, "A": 1.0 },
+    "DefaultSkyPreset": "golden_sunset",
+    "FabSourceNote": "Free: Megascans Forest/Foliage + Dark Ruins"
+  },
+  {
+    "Name": "tavern",
+    "FloorMesh": "/Game/FabFree/PolyHaven/Meshes/SM_WoodPlanks_01.SM_WoodPlanks_01",
+    "WallMesh": "/Game/FabFree/PolyHaven/Meshes/SM_TimberWall_01.SM_TimberWall_01",
+    "GroundMaterial": "/Game/FabFree/PolyHaven/Materials/MI_AgedOakPlanks.MI_AgedOakPlanks",
+    "PostProcessTint": { "R": 0.98, "G": 0.88, "B": 0.76, "A": 1.0 },
+    "FogColor": { "R": 0.08, "G": 0.06, "B": 0.05, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.82, "G": 0.62, "B": 0.42, "A": 1.0 },
+    "DefaultSkyPreset": "golden_sunset",
+    "FabSourceNote": "Free: Poly Haven CC0 Wood & Tavern Props"
+  },
+  {
+    "Name": "temple",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_SanctumFloor_01.SM_SanctumFloor_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_Colonnade_01.SM_Colonnade_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_SandstoneTile.MI_SandstoneTile",
+    "PostProcessTint": { "R": 0.95, "G": 0.90, "B": 0.78, "A": 1.0 },
+    "FogColor": { "R": 0.10, "G": 0.09, "B": 0.07, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.78, "G": 0.70, "B": 0.52, "A": 1.0 },
+    "DefaultSkyPreset": "cathedral_shafts",
+    "FabSourceNote": "Free: Dark Ruins + Megascans Sandstone"
+  },
+  {
+    "Name": "sewer",
+    "FloorMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_SewerBrick_01.SM_SewerBrick_01",
+    "WallMesh": "/Game/FabFree/SoulCave/Meshes/SM_AqueductArch_01.SM_AqueductArch_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_WetBrickMoss.MI_WetBrickMoss",
+    "PostProcessTint": { "R": 0.74, "G": 0.86, "B": 0.72, "A": 1.0 },
+    "FogColor": { "R": 0.05, "G": 0.08, "B": 0.06, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.42, "G": 0.56, "B": 0.44, "A": 1.0 },
+    "DefaultSkyPreset": "abyssal_void",
+    "FabSourceNote": "Free: Soul Cave + Megascans Wet Brick"
+  },
+  {
+    "Name": "village",
+    "FloorMesh": "/Game/FabFree/PolyHaven/Meshes/SM_CobblePath_01.SM_CobblePath_01",
+    "WallMesh": "/Game/FabFree/PolyHaven/Meshes/SM_CottageWall_01.SM_CottageWall_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_VillageCobble.MI_VillageCobble",
+    "PostProcessTint": { "R": 0.94, "G": 0.92, "B": 0.88, "A": 1.0 },
+    "FogColor": { "R": 0.10, "G": 0.11, "B": 0.13, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.72, "G": 0.70, "B": 0.65, "A": 1.0 },
+    "DefaultSkyPreset": "sunlit_day",
+    "FabSourceNote": "Free: Poly Haven CC0 + Megascans Cobblestone"
+  },
+  {
+    "Name": "volcano",
+    "FloorMesh": "/Game/FabFree/SoulCave/Meshes/SM_VolcanicRock_01.SM_VolcanicRock_01",
+    "WallMesh": "/Game/FabFree/SoulCave/Meshes/SM_ObsidianSpire_01.SM_ObsidianSpire_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_VolcanicAsh.MI_VolcanicAsh",
+    "PostProcessTint": { "R": 0.98, "G": 0.66, "B": 0.50, "A": 1.0 },
+    "FogColor": { "R": 0.12, "G": 0.05, "B": 0.03, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.80, "G": 0.35, "B": 0.20, "A": 1.0 },
+    "DefaultSkyPreset": "ash_sky",
+    "FabSourceNote": "Free: Soul Cave + Niagara Fire/Ash"
+  },
+  {
+    "Name": "glacier",
+    "FloorMesh": "/Game/FabFree/Megascans/Meshes/SM_IceSheet_01.SM_IceSheet_01",
+    "WallMesh": "/Game/FabFree/Megascans/Meshes/SM_GlacierCliff_01.SM_GlacierCliff_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_FrozenIce_01.MI_FrozenIce_01",
+    "PostProcessTint": { "R": 0.78, "G": 0.90, "B": 1.00, "A": 1.0 },
+    "FogColor": { "R": 0.10, "G": 0.14, "B": 0.20, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.58, "G": 0.75, "B": 0.95, "A": 1.0 },
+    "DefaultSkyPreset": "aurora_borealis",
+    "FabSourceNote": "Free: Megascans Snow & Ice + Niagara Snow"
+  },
+  {
+    "Name": "mountain",
+    "FloorMesh": "/Game/FabFree/Megascans/Meshes/SM_GraniteSlab_01.SM_GraniteSlab_01",
+    "WallMesh": "/Game/FabFree/Megascans/Meshes/SM_AlpineCrag_01.SM_AlpineCrag_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_SnowyGranite.MI_SnowyGranite",
+    "PostProcessTint": { "R": 0.86, "G": 0.92, "B": 0.98, "A": 1.0 },
+    "FogColor": { "R": 0.11, "G": 0.13, "B": 0.17, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.65, "G": 0.74, "B": 0.86, "A": 1.0 },
+    "DefaultSkyPreset": "storm_tempest",
+    "FabSourceNote": "Free: Megascans Cliffs & Alpine Pine"
+  },
+  {
+    "Name": "astral",
+    "FloorMesh": "/Game/FabFree/DarkRuins/Meshes/SM_MonolithTile_01.SM_MonolithTile_01",
+    "WallMesh": "/Game/FabFree/DarkRuins/Meshes/SM_FloatingPillar_01.SM_FloatingPillar_01",
+    "GroundMaterial": "/Game/FabFree/Megascans/Materials/MI_ObsidianStar_01.MI_ObsidianStar_01",
+    "PostProcessTint": { "R": 0.76, "G": 0.70, "B": 0.98, "A": 1.0 },
+    "FogColor": { "R": 0.05, "G": 0.04, "B": 0.11, "A": 1.0 },
+    "AmbientLightTint": { "R": 0.56, "G": 0.45, "B": 0.88, "A": 1.0 },
+    "DefaultSkyPreset": "starry_nebula",
+    "FabSourceNote": "Free: Dark Ruins + Niagara Arcane Motes"
+  }
+]

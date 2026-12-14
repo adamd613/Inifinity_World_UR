@@ -1,0 +1,218 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "Interfaces/IHttpRequest.h"
+#include "IWTypes.h"
+#include "IWGameBridgeSubsystem.generated.h"
+
+class UAudioComponent;
+class UTexture2D;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnSceneBlueprintLoaded, const FIWSceneBlueprint&, Blueprint);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnEntitiesUpdated, const TArray<FIWEntity>&, Entities);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnDMNarrationReceived, const FString&, Narration);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnChoicesUpdated, const TArray<FString>&, Choices);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnStatusMessage, const FString&, Status);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnSelectedHeroChanged, const FString&, HeroId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnEntityMoved, const FString&, EntityId, int32, CellX, int32, CellZ);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnEntityActionTriggered, const FString&, EntityId, const FString&, ActionType, int32, TargetX, int32, TargetZ);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnHealthChecked, bool, bOk, const FString&, RawResponse);
+
+/**
+ * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
+ * Unreal Engine 5 client to the Infinity World Node/TypeScript AI DM & Free TTS Server (http://localhost:8787).
+ */
+UCLASS()
+class INFINITYWORLDUE_API UIWGameBridgeSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Bridge")
+	FString ServerBaseUrl = TEXT("http://localhost:8787");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Bridge")
+	FString CustomGeminiApiKey;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Voice")
+	bool bVoiceNarrationEnabled = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Voice")
+	FString NarratorVoice = TEXT("onyx");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Audio")
+	bool bMusicEnabled = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Audio")
+	float MusicVolume = 0.42f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	FString LastRawGameStateJson;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	FIWSceneBlueprint CurrentScene;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	TArray<FIWEntity> CurrentEntities;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	TArray<FString> CurrentChoices;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	FString LastNarration;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	FString SelectedHeroId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	bool bIsBusy = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Bridge")
+	bool bServerHasGeminiKey = false;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnSceneBlueprintLoaded OnSceneBlueprintLoaded;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnEntitiesUpdated OnEntitiesUpdated;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnDMNarrationReceived OnDMNarrationReceived;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnChoicesUpdated OnChoicesUpdated;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnStatusMessage OnStatusMessage;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnSelectedHeroChanged OnSelectedHeroChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnEntityMoved OnEntityMoved;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnEntityActionTriggered OnEntityActionTriggered;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
+	FIWOnHealthChecked OnHealthChecked;
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void CheckHealth();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void SaveGeminiApiKey(const FString& NewKey);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void ClearGeminiApiKey();
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Bridge")
+	bool HasActiveGeminiKey() const;
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void StartNewGame(const FString& PayloadJson);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void StartQuickCampaign(const FString& PremiseText = TEXT("You stand before the breached seal of an ancient catacomb. Cold air drifts up from the stone staircase, carrying the scent of ancient incense and dust."));
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void StartCustomCampaign(const FIWHeroCreationSpec& Spec);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void SendDMAction(const FString& PayloadJson);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	void SendPlayerAction(const FString& ActionText);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	bool LoadSampleCryptOffline();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	bool LoadSceneBlueprintFromFile(const FString& FilePath);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
+	bool ParseGameStateJson(const FString& JsonString);
+
+	// ── Tactical Gameplay Actions ─────────────────────────────────────────
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void SelectHero(const FString& EntityId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	bool MoveSelectedHeroToCell(int32 CellX, int32 CellZ);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void AttackEntity(const FIWEntity& Target);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void TalkToEntity(const FIWEntity& Target);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void InteractWithObject(const FIWInteractable& Target);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void AttackNearestEnemy();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void CastSignatureSpell();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void InspectRoom();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void ParleyNearest();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void InteractNearest();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void ShortRestParty();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Voice")
+	void RequestNarrationAudio(const FString& Text);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Voice")
+	void StopNarrationAudio();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Audio")
+	void PlayMusicTrack(const FString& TrackKey);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Audio")
+	void UpdateMusicForCurrentScene(bool bInCombat = false);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Audio")
+	void SetMusicEnabled(bool bEnabled);
+
+	const FIWEntity* FindEntityById(const FString& EntityId) const;
+	FString GetSelectedHeroName() const;
+	UTexture2D* GetOrLoadPortraitForEntity(const FIWEntity& Ent);
+	UTexture2D* GetOrLoadPortraitByArchetype(const FString& Archetype);
+	UTexture2D* LoadUiTexture(const FString& AssetName);
+	static FString CleanDisplayMarkdown(const FString& RawText);
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ActiveNarratorAudio = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ActiveMusicAudio = nullptr;
+
+	FString CurrentMusicTrackKey;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> PortraitTextureCache;
+
+	UFUNCTION()
+	void HandleNarratorAudioFinished();
+
+	void EnsureSelectedHeroValid();
+	bool IsCellWalkable(int32 CellX, int32 CellZ) const;
+	void PatchEntityCoordinatesInRawJson(const FString& EntityId, int32 CellX, int32 CellZ);
+	void SendJsonPost(const FString& Endpoint, const FString& PayloadJson, bool bIsChatResponse);
+	void ParseSceneObject(const TSharedPtr<class FJsonObject>& SceneObj, FIWSceneBlueprint& OutScene) const;
+	void ParseEntitiesObject(const TSharedPtr<class FJsonObject>& EntitiesObj, TArray<FIWEntity>& OutEntities) const;
+	static FString SanitizeForSpeech(const FString& RawText);
+};

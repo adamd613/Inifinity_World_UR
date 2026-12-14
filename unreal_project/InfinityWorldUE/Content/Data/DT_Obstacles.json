@@ -1,0 +1,20 @@
+[
+  { "Name": "wall", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_GothicWall_01.SM_GothicWall_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins / Megascans" },
+  { "Name": "pillar", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_GothicPillar_01.SM_GothicPillar_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins" },
+  { "Name": "archway", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_RuinedArch_01.SM_RuinedArch_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins" },
+  { "Name": "collapsed_column", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_BrokenColumn_01.SM_BrokenColumn_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins" },
+  { "Name": "rock", "StaticMesh": "/Game/FabFree/Megascans/Meshes/SM_Boulder_01.SM_Boulder_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Megascans" },
+  { "Name": "rubble", "StaticMesh": "/Game/FabFree/Megascans/Meshes/SM_StoneRubble_01.SM_StoneRubble_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Megascans" },
+  { "Name": "stalagmite", "StaticMesh": "/Game/FabFree/SoulCave/Meshes/SM_Stalagmite_01.SM_Stalagmite_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Epic Soul: Cave" },
+  { "Name": "tree", "StaticMesh": "/Game/FabFree/Megascans/Meshes/SM_DeadwoodTree_01.SM_DeadwoodTree_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Megascans" },
+  { "Name": "sarcophagus", "StaticMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_Sarcophagus_01.SM_Sarcophagus_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Fab Free Dungeon Kit" },
+  { "Name": "bone_pile", "StaticMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_BonePile_01.SM_BonePile_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Fab Free Dungeon Kit" },
+  { "Name": "gargoyle", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_GargoyleStatue_01.SM_GargoyleStatue_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Dark Ruins / Free Itch Kit" },
+  { "Name": "statue", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_RuinedStatue_01.SM_RuinedStatue_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins" },
+  { "Name": "table", "StaticMesh": "/Game/FabFree/PolyHaven/Meshes/SM_OakTable_01.SM_OakTable_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Poly Haven CC0" },
+  { "Name": "crate", "StaticMesh": "/Game/FabFree/PolyHaven/Meshes/SM_WoodenCrate_01.SM_WoodenCrate_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Poly Haven CC0" },
+  { "Name": "barrel", "StaticMesh": "/Game/FabFree/PolyHaven/Meshes/SM_OakBarrel_01.SM_OakBarrel_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Poly Haven CC0" },
+  { "Name": "brazier_pedestal", "StaticMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_IronBrazier_01.SM_IronBrazier_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Fab Free Dungeon + Niagara Fire" },
+  { "Name": "coffin", "StaticMesh": "/Game/FabFree/FreeDungeon/Meshes/SM_Coffin_01.SM_Coffin_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Fab Free Dungeon Kit" },
+  { "Name": "runic_monolith", "StaticMesh": "/Game/FabFree/DarkRuins/Meshes/SM_Obelisk_01.SM_Obelisk_01", "ScaleMultiplier": 1.0, "ZOffsetCm": 0.0, "FabSourceNote": "Free: Quixel Dark Ruins" }
+]

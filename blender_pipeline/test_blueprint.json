@@ -1,0 +1,62 @@
+{
+  "id": "test_crypt_01",
+  "name": "Forgotten Crypt of Ash",
+  "description": "Ancient sunken stone crypt littered with broken sarcophagi, rubble, and eerie braziers.",
+  "theme": "crypt",
+  "width": 16,
+  "depth": 20,
+  "floorColor": "#4b4b55",
+  "ambient": {
+    "skyColor": "#3a4060",
+    "groundColor": "#141418",
+    "fogColor": "#0d0e16",
+    "fogDensity": 0.03,
+    "sunColor": "#8fa0d0",
+    "sunIntensity": 0.55,
+    "timeOfDay": "underground"
+  },
+  "obstacles": [
+    { "type": "wall", "x": 0, "z": 0, "w": 16, "d": 1, "h": 2.4 },
+    { "type": "wall", "x": 0, "z": 19, "w": 7, "d": 1, "h": 2.4 },
+    { "type": "wall", "x": 9, "z": 19, "w": 7, "d": 1, "h": 2.4 },
+    { "type": "wall", "x": 0, "z": 1, "w": 1, "d": 18, "h": 2.4 },
+    { "type": "wall", "x": 15, "z": 1, "w": 1, "d": 18, "h": 2.4 },
+    { "type": "pillar", "x": 4, "z": 5, "w": 1, "d": 1, "h": 2.6 },
+    { "type": "pillar", "x": 11, "z": 5, "w": 1, "d": 1, "h": 2.6 },
+    { "type": "pillar", "x": 4, "z": 12, "w": 1, "d": 1, "h": 2.6 },
+    { "type": "pillar", "x": 11, "z": 12, "w": 1, "d": 1, "h": 2.6 },
+    { "type": "rubble", "x": 6, "z": 8, "w": 1, "d": 1, "h": 0.3 },
+    { "type": "rubble", "x": 7, "z": 9, "w": 1, "d": 1, "h": 0.3 },
+    { "type": "pit", "x": 7, "z": 4, "w": 2, "d": 2, "h": 0.0 },
+    { "type": "statue", "x": 7, "z": 2, "w": 1, "d": 1, "h": 2.2 },
+    { "type": "barrel", "x": 2, "z": 2, "w": 1, "d": 1, "h": 0.9 },
+    { "type": "crate", "x": 2, "z": 3, "w": 1, "d": 1, "h": 0.8 },
+    { "type": "table", "x": 13, "z": 3, "w": 1, "d": 2, "h": 0.8 }
+  ],
+  "interactables": [
+    { "id": "chest_01", "type": "chest", "x": 2, "z": 17, "name": "Iron-bound Sarcophagus", "description": "Rusted sarcophagus with skeletal carvings.", "state": "closed" },
+    { "id": "altar_01", "type": "altar", "x": 8, "z": 3, "name": "Altar of the Pale Star", "description": "Carved obsidian altar radiating cold mist." }
+  ],
+  "lights": [
+    { "x": 2.0, "z": 5.0, "y": 1.8, "color": "#7fb0ff", "intensity": 6.0, "kind": "torch" },
+    { "x": 13.0, "z": 5.0, "y": 1.8, "color": "#7fb0ff", "intensity": 6.0, "kind": "torch" },
+    { "x": 2.0, "z": 14.0, "y": 1.8, "color": "#7fb0ff", "intensity": 6.0, "kind": "torch" },
+    { "x": 13.0, "z": 14.0, "y": 1.8, "color": "#7fb0ff", "intensity": 6.0, "kind": "torch" }
+  ],
+  "partySpawns": [
+    { "x": 8, "z": 17 },
+    { "x": 7, "z": 17 },
+    { "x": 9, "z": 17 },
+    { "x": 8, "z": 16 }
+  ],
+  "enemies": [
+    { "id": "foe_01", "name": "Ash Ghoul", "template": "ash_ghoul", "x": 7, "z": 6 },
+    { "id": "foe_02", "name": "Runebound Knight", "template": "rune_knight", "x": 8, "z": 6 }
+  ],
+  "npcs": [],
+  "exits": [
+    { "id": "exit_south", "x": 8, "z": 19, "label": "Back to surface", "leadsTo": "the wind-swept hills above" },
+    { "id": "exit_north", "x": 8, "z": 0, "label": "Deep Vaults", "leadsTo": "the inner sanctum of the forgotten king" }
+  ]
+}
+

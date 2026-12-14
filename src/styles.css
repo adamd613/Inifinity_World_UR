@@ -1,0 +1,571 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800;900&family=Cinzel+Decorative:wght@700;900&family=Inter:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --bg-deep: #07080d;
+  --bg-panel: rgba(13, 17, 26, 0.92);
+  --bg-card: rgba(20, 27, 42, 0.82);
+  --bg-card-hover: rgba(30, 40, 62, 0.95);
+  
+  --gold-primary: #d4af37;
+  --gold-light: #f9e295;
+  --gold-dark: #8c6d1f;
+  --gold-glow: rgba(212, 175, 55, 0.45);
+  
+  --border-gold: rgba(212, 175, 55, 0.38);
+  --border-gold-bright: #e5c158;
+  
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-gold: #f3cf7a;
+  
+  --crimson-red: #c0392b;
+  --arcane-blue: #2980b9;
+  --emerald-green: #27ae60;
+  
+  --font-title: 'Cinzel', serif;
+  --font-decorative: 'Cinzel Decorative', serif;
+  --font-body: 'Inter', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+body, html, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+/* ------------------ Fantasy Scrollbars ------------------ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.3);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--gold-dark), var(--gold-primary));
+  border-radius: 3px;
+  border: 1px solid rgba(0,0,0,0.5);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold-light);
+}
+
+/* ------------------ Animated Floating Embers ------------------ */
+@keyframes emberFloat {
+  0% {
+    transform: translateY(10px) translateX(0) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.8;
+  }
+  80% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateY(-105vh) translateX(40px) scale(1.2);
+    opacity: 0;
+  }
+}
+
+.ember-particle {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffaa00 0%, #ff4400 80%, transparent 100%);
+  box-shadow: 0 0 8px #ff7700, 0 0 16px #ff3300;
+  pointer-events: none;
+  animation: emberFloat linear infinite;
+  will-change: transform, opacity;
+}
+
+/* ------------------ Ornate Fantasy Panel with Corner Filigree ------------------ */
+.fantasy-panel {
+  position: relative;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  backdrop-filter: blur(14px);
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75), inset 0 0 20px rgba(212, 175, 55, 0.04);
+}
+
+.fantasy-panel.filigree::before {
+  content: "❖";
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  color: var(--gold-primary);
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 6px var(--gold-glow);
+}
+
+.fantasy-panel.filigree::after {
+  content: "❖";
+  position: absolute;
+  bottom: -8px;
+  right: -8px;
+  color: var(--gold-primary);
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 6px var(--gold-glow);
+}
+
+/* ------------------ Embossed Gold Title ------------------ */
+.gold-title {
+  font-family: var(--font-title);
+  background: linear-gradient(180deg, #ffffff 0%, #f7df94 30%, #d4af37 75%, #aa820a 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 8px rgba(212, 175, 55, 0.45));
+}
+
+.gold-title-decorative {
+  font-family: var(--font-decorative);
+  background: linear-gradient(180deg, #ffffff 0%, #fce9ad 35%, #d4af37 75%, #947116 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 12px rgba(212, 175, 55, 0.55));
+}
+
+/* ------------------ High-Polish Gilded Fantasy Buttons ------------------ */
+.fantasy-button {
+  font-family: var(--font-title);
+  position: relative;
+  background: linear-gradient(180deg, #232b3b 0%, #151b27 60%, #0d111a 100%);
+  border: 1px solid var(--border-gold);
+  color: #f1f5f9;
+  padding: 10px 22px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+
+.fantasy-button:hover {
+  background: linear-gradient(180deg, #323d54 0%, #1c2436 60%, #111724 100%);
+  border-color: var(--border-gold-bright);
+  color: #ffffff;
+  box-shadow: 0 0 18px var(--gold-glow), inset 0 1px 2px rgba(255, 255, 255, 0.25);
+  transform: translateY(-2px);
+}
+
+.fantasy-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.fantasy-button.primary {
+  background: linear-gradient(180deg, #96281b 0%, #6e1a12 60%, #4a100b 100%);
+  border-color: #e74c3c;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(192, 57, 43, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+.fantasy-button.primary:hover {
+  background: linear-gradient(180deg, #b93222 0%, #872016 60%, #5e150e 100%);
+  border-color: #ff7675;
+  box-shadow: 0 0 22px rgba(231, 76, 60, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+}
+
+.fantasy-button.gold-glow {
+  background: linear-gradient(180deg, #7d5e1b 0%, #523d0e 60%, #302305 100%);
+  border-color: var(--gold-light);
+  color: #fff;
+}
+
+.fantasy-button.gold-glow:hover {
+  background: linear-gradient(180deg, #997321 0%, #694e12 60%, #423007 100%);
+  box-shadow: 0 0 20px rgba(212, 175, 55, 0.7);
+}
+
+/* ------------------ Top Initiative Bar ------------------ */
+.initiative-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  height: 54px;
+  max-height: 54px;
+  border-radius: 36px;
+  border: 1px solid var(--border-gold);
+  background: linear-gradient(180deg, rgba(22, 28, 42, 0.94) 0%, rgba(10, 13, 20, 0.96) 100%);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.8), 0 0 16px rgba(212, 175, 55, 0.2);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: hidden !important;
+  flex-wrap: nowrap;
+}
+
+.initiative-portraits-queue {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden !important;
+  height: 100%;
+  padding: 4px 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.4) transparent;
+}
+
+.initiative-portraits-queue::-webkit-scrollbar {
+  height: 3px;
+}
+
+.initiative-portraits-queue::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.initiative-portraits-queue::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.4);
+  border-radius: 2px;
+}
+
+.initiative-portraits-queue::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.8);
+}
+
+.portrait-slot {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid #4a5568;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  background: #151922;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.portrait-slot.active {
+  border-color: #f1c40f;
+  transform: scale(1.12);
+  box-shadow: 0 0 14px rgba(241, 196, 15, 0.85);
+}
+
+.portrait-slot.enemy {
+  border-color: #e74c3c;
+}
+
+.portrait-hp-pill {
+  position: absolute;
+  bottom: -3px;
+  font-size: 9.5px;
+  padding: 0 5px;
+  line-height: 13px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-weight: bold;
+  pointer-events: none;
+}
+
+/* ------------------ Bottom Action Bar ------------------ */
+.action-bar-container {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(920px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  gap: 12px;
+}
+
+.ability-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 68px;
+  height: 56px;
+  background: linear-gradient(180deg, rgba(32, 42, 60, 0.95) 0%, rgba(18, 24, 36, 0.95) 100%);
+  border: 1px solid var(--border-gold);
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+}
+
+.ability-button:hover:not(:disabled) {
+  border-color: var(--border-gold-bright);
+  background: linear-gradient(180deg, rgba(46, 60, 86, 0.95) 0%, rgba(26, 35, 52, 0.95) 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px var(--gold-glow);
+}
+
+.ability-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ------------------ DM Chat Panel ------------------ */
+.dm-panel {
+  position: absolute;
+  top: 104px;
+  right: 16px;
+  width: 390px;
+  height: calc(100% - 204px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.log-bubble {
+  padding: 11px 15px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+}
+
+.log-bubble.dm {
+  background: linear-gradient(180deg, rgba(22, 28, 42, 0.92) 0%, rgba(14, 18, 28, 0.95) 100%);
+  border-left: 3px solid var(--gold-primary);
+  color: #e2e8f0;
+}
+
+.log-bubble.player {
+  background: linear-gradient(180deg, rgba(38, 58, 86, 0.9) 0%, rgba(24, 38, 58, 0.9) 100%);
+  border-right: 3px solid #3498db;
+  align-self: flex-end;
+}
+
+.log-bubble.roll {
+  background: rgba(46, 36, 18, 0.9);
+  border: 1px solid var(--gold-primary);
+  color: #f6e58d;
+  font-family: monospace;
+}
+
+/* ------------------ Fantasy Modal & Overlay Backdrop ------------------ */
+.fantasy-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 250;
+  padding: 16px;
+  box-sizing: border-box;
+  animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fantasy-modal {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: modalSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSlideUp {
+  from {
+    transform: translateY(12px) scale(0.98);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+
+/* Top HUD: collapse button labels to icons on narrower screens so the initiative bar never overlaps */
+@media (max-width: 1500px) {
+  .hud-side-cluster .hud-label { display: none; }
+  .hud-side-cluster { gap: 6px !important; }
+  .hud-side-cluster .fantasy-button { padding: 6px 9px !important; }
+}
+
+/* ------------------ Non-Gameplay Menus, Dream Premise & Studio UI ------------------ */
+input, textarea, select {
+  user-select: text;
+}
+
+.fantasy-input,
+.fantasy-select {
+  width: 100%;
+  padding: 10px 13px;
+  background: rgba(8, 11, 19, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.fantasy-input::placeholder {
+  color: #64748b;
+}
+
+.fantasy-input:focus,
+.fantasy-select:focus {
+  border-color: var(--border-gold-bright);
+  background: rgba(12, 16, 28, 0.9);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14), 0 0 18px rgba(212, 175, 55, 0.18);
+}
+
+.dream-premise-card {
+  position: relative;
+  padding: 20px 22px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.14) 0%, rgba(18, 24, 39, 0.94) 65%),
+    linear-gradient(180deg, rgba(20, 26, 44, 0.96) 0%, rgba(10, 14, 24, 0.98) 100%);
+  border: 1.5px solid rgba(229, 193, 88, 0.55);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.65),
+    0 0 32px rgba(212, 175, 55, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dream-textarea {
+  width: 100%;
+  padding: 14px 16px;
+  background: rgba(6, 9, 16, 0.78);
+  border: 1.5px solid rgba(212, 175, 55, 0.36);
+  border-radius: 8px;
+  color: #f8fafc;
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  line-height: 1.62;
+  resize: vertical;
+  min-height: 132px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.dream-textarea::placeholder {
+  color: #7c8ca3;
+  line-height: 1.55;
+}
+
+.dream-textarea:focus {
+  border-color: #f7df94;
+  background: rgba(8, 12, 22, 0.94);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.18), 0 0 24px rgba(212, 175, 55, 0.24);
+}
+
+.menu-continue-card {
+  width: 100%;
+  max-width: 660px;
+  padding: 14px 20px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(16, 52, 38, 0.62) 0%, rgba(13, 24, 34, 0.9) 100%);
+  border: 1.5px solid rgba(52, 211, 153, 0.55);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 24px rgba(16, 185, 129, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.menu-continue-card:hover {
+  transform: translateY(-2px);
+  border-color: #6ee7b7;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.75), 0 0 32px rgba(16, 185, 129, 0.32);
+}
+
+.menu-nav-pill {
+  font-family: var(--font-title);
+  background: linear-gradient(180deg, rgba(24, 31, 48, 0.9) 0%, rgba(13, 17, 27, 0.94) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  color: #e2e8f0;
+  padding: 10px 18px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.menu-nav-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-gold-bright);
+  color: #fff;
+  background: linear-gradient(180deg, rgba(35, 45, 68, 0.95) 0%, rgba(18, 24, 38, 0.96) 100%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px rgba(212, 175, 55, 0.28);
+}
+
+.menu-nav-pill:active {
+  transform: translateY(0);
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "Name": "brannoc_ironvow",
+    "CharacterId": "brannoc_ironvow",
+    "DisplayName": "Brannoc Ironvow",
+    "Archetype": "vanguard",
+    "Race": "human",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/brannoc_ironvow/SK_brannoc_ironvow.SK_brannoc_ironvow",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_brannoc_ironvow.T_Portrait_brannoc_ironvow",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/brannoc_ironvow.png"
+  },
+  {
+    "Name": "sable_wren",
+    "CharacterId": "sable_wren",
+    "DisplayName": "Sable Wren",
+    "Archetype": "shadowblade",
+    "Race": "elf",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/sable_wren/SK_sable_wren.SK_sable_wren",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_sable_wren.T_Portrait_sable_wren",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/sable_wren.png"
+  },
+  {
+    "Name": "ilyra_vey",
+    "CharacterId": "ilyra_vey",
+    "DisplayName": "Ilyra Vey",
+    "Archetype": "arcanist",
+    "Race": "elf",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/ilyra_vey/SK_ilyra_vey.SK_ilyra_vey",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_ilyra_vey.T_Portrait_ilyra_vey",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/ilyra_vey.png"
+  },
+  {
+    "Name": "oswin_thale",
+    "CharacterId": "oswin_thale",
+    "DisplayName": "Oswin Thale",
+    "Archetype": "warden",
+    "Race": "human",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/oswin_thale/SK_oswin_thale.SK_oswin_thale",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_oswin_thale.T_Portrait_oswin_thale",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/oswin_thale.png"
+  },
+  {
+    "Name": "kaelan_bramblethorne",
+    "CharacterId": "kaelan_bramblethorne",
+    "DisplayName": "Kaelan Bramblethorne",
+    "Archetype": "ranger",
+    "Race": "human",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/kaelan_bramblethorne/SK_kaelan_bramblethorne.SK_kaelan_bramblethorne",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_kaelan_bramblethorne.T_Portrait_kaelan_bramblethorne",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/kaelan_bramblethorne.png"
+  },
+  {
+    "Name": "lyra_featherquill",
+    "CharacterId": "lyra_featherquill",
+    "DisplayName": "Lyra Featherquill",
+    "Archetype": "bard",
+    "Race": "halfling",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/lyra_featherquill/SK_lyra_featherquill.SK_lyra_featherquill",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_lyra_featherquill.T_Portrait_lyra_featherquill",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/lyra_featherquill.png"
+  },
+  {
+    "Name": "malakor_the_bound",
+    "CharacterId": "malakor_the_bound",
+    "DisplayName": "Malakor the Bound",
+    "Archetype": "warlock",
+    "Race": "tiefling",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/malakor_the_bound/SK_malakor_the_bound.SK_malakor_the_bound",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_malakor_the_bound.T_Portrait_malakor_the_bound",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/malakor_the_bound.png"
+  },
+  {
+    "Name": "master_jian",
+    "CharacterId": "master_jian",
+    "DisplayName": "Master Jian",
+    "Archetype": "monk",
+    "Race": "human",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/characters/master_jian/SK_master_jian.SK_master_jian",
+    "AnimBlueprint": "",
+    "PortraitTexture": "/Game/InfinityWorld/Portraits/T_Portrait_master_jian.T_Portrait_master_jian",
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/master_jian.png"
+  }
+]

@@ -1,0 +1,83 @@
+[
+  {
+    "Name": "sepulcher_lich",
+    "CreatureTemplateId": "sepulcher_lich",
+    "DisplayName": "Sepulcher Lich",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/sepulcher_lich/SK_sepulcher_lich.SK_sepulcher_lich",
+    "ScaleMultiplier": 1.15,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/sepulcher_lich.png"
+  },
+  {
+    "Name": "skeleton_warrior",
+    "CreatureTemplateId": "skeleton_warrior",
+    "DisplayName": "Skeleton Warrior",
+    "SkeletalMesh": "/Game/FabFree/FreeDungeon/Meshes/SK_Skeleton.SK_Skeleton",
+    "ScaleMultiplier": 1.0,
+    "ReviewStatus": "standin_free_fab",
+    "ConceptArtPath": ""
+  },
+  {
+    "Name": "vampire_spawn",
+    "CreatureTemplateId": "vampire_spawn",
+    "DisplayName": "Vampire Spawn",
+    "SkeletalMesh": "/Game/FabFree/ParagonCountess/Characters/Heroes/Countess/Meshes/Countess.Countess",
+    "ScaleMultiplier": 1.0,
+    "ReviewStatus": "standin_paragon",
+    "ConceptArtPath": ""
+  },
+  {
+    "Name": "cavern_troll",
+    "CreatureTemplateId": "cavern_troll",
+    "DisplayName": "Cavern Troll",
+    "SkeletalMesh": "/Game/FabFree/ParagonRampage/Characters/Heroes/Rampage/Meshes/Rampage.Rampage",
+    "ScaleMultiplier": 1.35,
+    "ReviewStatus": "standin_paragon",
+    "ConceptArtPath": ""
+  },
+  {
+    "Name": "mire_hag",
+    "CreatureTemplateId": "mire_hag",
+    "DisplayName": "Mire Hag",
+    "SkeletalMesh": "/Game/FabFree/ParagonMorigesh/Characters/Heroes/Morigesh/Meshes/Morigesh.Morigesh",
+    "ScaleMultiplier": 1.0,
+    "ReviewStatus": "standin_paragon",
+    "ConceptArtPath": ""
+  },
+  {
+    "Name": "mind_flayer",
+    "CreatureTemplateId": "mind_flayer",
+    "DisplayName": "Mind Flayer",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/mind_flayer/SK_mind_flayer.SK_mind_flayer",
+    "ScaleMultiplier": 1.05,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/mind_flayer.png"
+  },
+  {
+    "Name": "beholder",
+    "CreatureTemplateId": "beholder",
+    "DisplayName": "Beholder",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/beholder/SK_beholder.SK_beholder",
+    "ScaleMultiplier": 1.2,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/beholder.png"
+  },
+  {
+    "Name": "owlbear",
+    "CreatureTemplateId": "owlbear",
+    "DisplayName": "Owlbear",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/owlbear/SK_owlbear.SK_owlbear",
+    "ScaleMultiplier": 1.3,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/owlbear.png"
+  },
+  {
+    "Name": "ancient_dragon",
+    "CreatureTemplateId": "ancient_dragon",
+    "DisplayName": "Ancient Dragon",
+    "SkeletalMesh": "/Game/InfinityWorld/Assets/creatures/ancient_dragon/SK_ancient_dragon.SK_ancient_dragon",
+    "ScaleMultiplier": 2.2,
+    "ReviewStatus": "inserted",
+    "ConceptArtPath": "unreal_migration/concept_art/pending_review/ancient_dragon.png"
+  }
+]

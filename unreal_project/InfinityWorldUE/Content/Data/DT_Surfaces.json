@@ -1,0 +1,12 @@
+[
+  { "Name": "fire", "SurfaceType": "fire", "NiagaraSystem": "/Game/FabFree/NiagaraExamples/FX/NS_Fire_Ground.NS_Fire_Ground", "DecalMaterial": "", "ColorTint": { "R": 1.0, "G": 0.36, "B": 0.06, "A": 1.0 } },
+  { "Name": "blood", "SurfaceType": "blood", "NiagaraSystem": "", "DecalMaterial": "/Game/FabFree/Megascans/Decals/MI_BloodPool_01.MI_BloodPool_01", "ColorTint": { "R": 0.45, "G": 0.02, "B": 0.03, "A": 1.0 } },
+  { "Name": "poison", "SurfaceType": "poison", "NiagaraSystem": "/Game/FabFree/NiagaraExamples/FX/NS_Poison_Mist.NS_Poison_Mist", "DecalMaterial": "", "ColorTint": { "R": 0.22, "G": 0.85, "B": 0.16, "A": 1.0 } },
+  { "Name": "water", "SurfaceType": "water", "NiagaraSystem": "", "DecalMaterial": "/Game/FabFree/DarkRuins/Materials/MI_ShallowPuddle.MI_ShallowPuddle", "ColorTint": { "R": 0.18, "G": 0.45, "B": 0.72, "A": 1.0 } },
+  { "Name": "ice", "SurfaceType": "ice", "NiagaraSystem": "", "DecalMaterial": "/Game/FabFree/Megascans/Materials/MI_FrozenIce_01.MI_FrozenIce_01", "ColorTint": { "R": 0.65, "G": 0.88, "B": 1.0, "A": 1.0 } },
+  { "Name": "oil", "SurfaceType": "oil", "NiagaraSystem": "", "DecalMaterial": "/Game/FabFree/Megascans/Decals/MI_OilSlick_01.MI_OilSlick_01", "ColorTint": { "R": 0.08, "G": 0.07, "B": 0.06, "A": 1.0 } },
+  { "Name": "electrified_water", "SurfaceType": "electrified_water", "NiagaraSystem": "/Game/FabFree/NiagaraExamples/FX/NS_Lightning_Arc.NS_Lightning_Arc", "DecalMaterial": "/Game/FabFree/DarkRuins/Materials/MI_ShallowPuddle.MI_ShallowPuddle", "ColorTint": { "R": 0.35, "G": 0.75, "B": 1.0, "A": 1.0 } },
+  { "Name": "steam", "SurfaceType": "steam", "NiagaraSystem": "/Game/FabFree/NiagaraExamples/FX/NS_Steam_Dense.NS_Steam_Dense", "DecalMaterial": "", "ColorTint": { "R": 0.85, "G": 0.88, "B": 0.92, "A": 0.75 } },
+  { "Name": "blessed", "SurfaceType": "blessed", "NiagaraSystem": "/Game/FabFree/NiagaraExamples/FX/NS_Radiant_Motes.NS_Radiant_Motes", "DecalMaterial": "", "ColorTint": { "R": 1.0, "G": 0.86, "B": 0.42, "A": 1.0 } },
+  { "Name": "mud", "SurfaceType": "mud", "NiagaraSystem": "", "DecalMaterial": "/Game/FabFree/Megascans/Materials/MI_BogMud_01.MI_BogMud_01", "ColorTint": { "R": 0.28, "G": 0.21, "B": 0.14, "A": 1.0 } }
+]

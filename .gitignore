@@ -1,0 +1,36 @@
+# Dependencies & build outputs
+node_modules
+dist
+generated/
+blender_pipeline/out/
+__pycache__/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment & secrets
+.env
+.env.*
+.env*.local
+*.local
+!.env.example
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.cache/
+unreal_migration/.venv_3d/
+unreal_migration/hunyuan3d_mlx/
+unreal_migration/ace_step_15/
+unreal_migration/generated_3d/
+unreal_project/InfinityWorldUE/Binaries/
+unreal_project/InfinityWorldUE/Intermediate/
+unreal_project/InfinityWorldUE/Saved/
+unreal_project/InfinityWorldUE/DerivedDataCache/
+unreal_project/InfinityWorldUE/*.xcworkspace/
+unreal_project/InfinityWorldUE/*.xcodeproj/
+unreal_project/InfinityWorldUE/.vs/
+unreal_project/InfinityWorldUE/*.sln

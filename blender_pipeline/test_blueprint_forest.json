@@ -1,0 +1,55 @@
+{
+  "id": "test_forest_01",
+  "name": "Whispering Glen",
+  "description": "An ancient glade dotted with overgrown ruins, winding brook, and tall pines.",
+  "theme": "forest",
+  "width": 18,
+  "depth": 18,
+  "floorColor": "#4f7a3a",
+  "ambient": {
+    "skyColor": "#bfe4ff",
+    "groundColor": "#2d4a22",
+    "fogColor": "#9fc29a",
+    "fogDensity": 0.014,
+    "sunColor": "#fff5dc",
+    "sunIntensity": 1.9,
+    "timeOfDay": "day"
+  },
+  "obstacles": [
+    { "type": "tree", "x": 2, "z": 2, "w": 1, "d": 1, "h": 4.2 },
+    { "type": "tree", "x": 3, "z": 4, "w": 1, "d": 1, "h": 3.8 },
+    { "type": "tree", "x": 14, "z": 2, "w": 1, "d": 1, "h": 4.5 },
+    { "type": "tree", "x": 15, "z": 5, "w": 1, "d": 1, "h": 4.0 },
+    { "type": "tree", "x": 2, "z": 14, "w": 1, "d": 1, "h": 3.9 },
+    { "type": "tree", "x": 15, "z": 13, "w": 1, "d": 1, "h": 4.1 },
+    { "type": "bush", "x": 5, "z": 3, "w": 1, "d": 1, "h": 0.7 },
+    { "type": "bush", "x": 12, "z": 4, "w": 1, "d": 1, "h": 0.7 },
+    { "type": "bush", "x": 4, "z": 12, "w": 1, "d": 1, "h": 0.7 },
+    { "type": "rock", "x": 8, "z": 8, "w": 2, "d": 1, "h": 1.2 },
+    { "type": "water", "x": 9, "z": 4, "w": 3, "d": 2, "h": 0.0 },
+    { "type": "wall", "x": 11, "z": 10, "w": 3, "d": 1, "h": 1.4 }
+  ],
+  "interactables": [
+    { "id": "shrine_01", "type": "altar", "x": 9, "z": 9, "name": "Ancient Sunken Shrine", "description": "Moss-covered stone ring with ancient carvings." },
+    { "id": "camp_01", "type": "campfire", "x": 6, "z": 10, "name": "Ranger Campfire", "description": "Smoking embers of an abandoned watchpost." }
+  ],
+  "lights": [
+    { "x": 6.5, "z": 10.5, "y": 0.8, "color": "#ff8a2a", "intensity": 8.0, "kind": "fire" }
+  ],
+  "partySpawns": [
+    { "x": 9, "z": 15 },
+    { "x": 8, "z": 15 },
+    { "x": 10, "z": 15 },
+    { "x": 9, "z": 14 }
+  ],
+  "enemies": [
+    { "id": "foe_raider_1", "name": "Gnarlkin Raider", "template": "gnarlkin_raider", "x": 7, "z": 6 },
+    { "id": "foe_archer_1", "name": "Gnarlkin Archer", "template": "gnarlkin_archer", "x": 11, "z": 5 }
+  ],
+  "npcs": [],
+  "exits": [
+    { "id": "exit_south", "x": 9, "z": 17, "label": "Back to Highway", "leadsTo": "the safe royal road" },
+    { "id": "exit_north", "x": 9, "z": 0, "label": "Deeper Wood", "leadsTo": "the heart of the primordial forest" }
+  ]
+}
+
