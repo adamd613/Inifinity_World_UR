@@ -22,7 +22,6 @@ class SImage;
 class SWidget;
 struct FSlateBrush;
 
-UENUM()
 enum class EIWHudMode : uint8
 {
 	Landing,
