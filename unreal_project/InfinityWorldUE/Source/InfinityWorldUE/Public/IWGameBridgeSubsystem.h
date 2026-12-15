@@ -26,6 +26,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FIWOnTacticalQueryUpdated, const T
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnEntityPathMoved, const FString&, EntityId, const TArray<FIWGridPoint>&, PathCells);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnXpAwarded, int32, XpAmount, const TArray<FString>&, LevelUpReadyIds);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnFleeAssessmentReceived, const FIWFleeAssessment&, Assessment);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnLevelUpOptionsReceived, const FIWLevelUpOptions&, Options);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnCombatLogReceived, const FIWCombatLogEntry&, Entry);
 
 /**
  * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
@@ -100,6 +102,30 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Dice")
 	FIWRollRecord LastDiceRoll;
 
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	FString LeaderId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	TArray<FString> ActivePartyIds;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	TArray<FString> CampPartyIds;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|RPG")
+	TArray<FIWEntity> CampCompanions;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Journal")
+	FIWCampaignArc CampaignArc;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Journal")
+	TArray<FIWFactionStanding> Factions;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Journal")
+	TArray<FIWRecurringNpc> RecurringNpcs;
+
+	UPROPERTY(BlueprintReadOnly, Category = "InfinityWorld|Combat")
+	TArray<FIWCombatLogEntry> CombatLogHistory;
+
 	FString LastSeenRollLogId;
 
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
@@ -149,6 +175,12 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Combat")
 	FIWOnFleeAssessmentReceived OnFleeAssessmentReceived;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|RPG")
+	FIWOnLevelUpOptionsReceived OnLevelUpOptionsReceived;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Combat")
+	FIWOnCombatLogReceived OnCombatLogReceived;
 
 	UPROPERTY(BlueprintReadWrite, Category = "InfinityWorld|Gameplay")
 	FString ArmedAbilityId;
@@ -256,6 +288,36 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void TriggerLevelUp(const FString& HeroId);
 
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|RPG")
+	void EquipInventoryItem(const FString& HeroId, const FString& ItemName, const FString& Slot = TEXT(""));
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|RPG")
+	void UnequipHeroSlot(const FString& HeroId, const FString& Slot);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|RPG")
+	void RequestLevelUpOptions(const FString& HeroId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|RPG")
+	void ConfirmHeroLevelUp(const FString& HeroId, const FString& SubclassId, const TMap<FString, int32>& AttributeBoosts, const FString& FeatId, const FString& UnlockedAbilityId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Camp")
+	void SwapCampCompanion(const FString& BenchActiveId, const FString& ActivateCampId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Camp")
+	void SendHeroToCamp(const FString& MemberId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Camp")
+	void BringCampCompanionToParty(const FString& CampId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Camp")
+	void DismissCompanion(const FString& MemberId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Camp")
+	void SetPartyMemberGroup(const FString& MemberId, const FString& Group);
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|RPG")
+	static int32 GetXpThresholdForLevel(int32 Level);
+
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void EndCombatTurn();
 
@@ -341,6 +403,7 @@ public:
 	void PlaySfx(const FString& SfxKey, float VolumeMultiplier = 0.85f);
 
 	const FIWEntity* FindEntityById(const FString& EntityId) const;
+	const FIWEntity* FindAnyRosterEntityById(const FString& EntityId) const;
 	FString GetSelectedHeroName() const;
 	UTexture2D* GetOrLoadPortraitForEntity(const FIWEntity& Ent);
 	UTexture2D* GetOrLoadPortraitByArchetype(const FString& Archetype);
@@ -380,5 +443,7 @@ private:
 	void ProcessUeEngineResponse(const TSharedPtr<class FJsonObject>& RootObj, bool bSpeakNarration);
 	void ParseSceneObject(const TSharedPtr<class FJsonObject>& SceneObj, FIWSceneBlueprint& OutScene) const;
 	void ParseEntitiesObject(const TSharedPtr<class FJsonObject>& EntitiesObj, TArray<FIWEntity>& OutEntities) const;
+	static void ParseItemObject(const TSharedPtr<class FJsonObject>& ItemObj, FIWItem& OutItem);
+	static FIWCombatLogEntry ClassifyCombatLogLine(const FString& Line, const FIWRollRecord* OptRoll = nullptr);
 	static FString SanitizeForSpeech(const FString& RawText);
 };

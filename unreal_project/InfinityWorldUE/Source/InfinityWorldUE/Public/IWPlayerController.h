@@ -92,4 +92,10 @@ private:
 
 	UFUNCTION()
 	void HandleFleeAssessmentReceived(const FIWFleeAssessment& Assessment);
+
+	UFUNCTION()
+	void HandleLevelUpOptionsReceived(const FIWLevelUpOptions& Options);
+
+	UFUNCTION()
+	void HandleCombatLogReceived(const FIWCombatLogEntry& Entry);
 };

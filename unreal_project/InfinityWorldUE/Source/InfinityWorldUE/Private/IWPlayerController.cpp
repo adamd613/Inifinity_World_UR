@@ -51,6 +51,8 @@ void AIWPlayerController::BeginPlay()
 			Bridge->OnTacticalQueryUpdated.AddDynamic(this, &AIWPlayerController::HandleTacticalQueryUpdated);
 			Bridge->OnXpAwarded.AddDynamic(this, &AIWPlayerController::HandleXpAwarded);
 			Bridge->OnFleeAssessmentReceived.AddDynamic(this, &AIWPlayerController::HandleFleeAssessmentReceived);
+			Bridge->OnLevelUpOptionsReceived.AddDynamic(this, &AIWPlayerController::HandleLevelUpOptionsReceived);
+			Bridge->OnCombatLogReceived.AddDynamic(this, &AIWPlayerController::HandleCombatLogReceived);
 
 			if (GEngine && GEngine->GameViewport)
 			{
@@ -65,7 +67,7 @@ void AIWPlayerController::BeginPlay()
 				TWeakObjectPtr<AIWPlayerController> WeakThis(this);
 				TWeakObjectPtr<UIWGameBridgeSubsystem> WeakBridge(Bridge);
 
-				FTimerHandle T1, T2, T3, TWalkStart, TWalk1, TWalk2, TWalk3, TWalk4, T4, T5, T6, T7, T8;
+				FTimerHandle T1, T2, T3, TWalkStart, TWalk1, TWalk2, TWalk3, TWalk4, T4, T5, T5bOpen, T5bShot, T6, T7, T8;
 				GetWorldTimerManager().SetTimer(T1, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_01_Landing.png");
@@ -303,6 +305,7 @@ void AIWPlayerController::BeginPlay()
 					{
 						WeakThis->HudWidget->ToggleDrawerTab(EIWDrawerTab::Character);
 						WeakThis->HudWidget->ToggleSkillsDrawer();
+						WeakThis->HudWidget->ToggleCombatLog(true);
 					}
 				}), 12.8f, false);
 
@@ -313,6 +316,37 @@ void AIWPlayerController::BeginPlay()
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
 				}), 13.8f, false);
 
+				GetWorldTimerManager().SetTimer(T5bOpen, FTimerDelegate::CreateLambda([WeakThis, WeakBridge]()
+				{
+					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
+					{
+						WeakThis->HudWidget->ToggleDrawerTab(EIWDrawerTab::Quests);
+						WeakThis->HudWidget->SetJournalSubTab(EIWJournalSubTab::Quests);
+					}
+					if (WeakBridge.IsValid())
+					{
+						int32 EquipSlots = 0;
+						int32 ActiveParty = 0;
+						for (const FIWEntity& E : WeakBridge->CurrentEntities)
+						{
+							if (E.Faction == TEXT("party"))
+							{
+								++ActiveParty;
+								if (E.Id == WeakBridge->SelectedHeroId) EquipSlots = E.Equipment.Num();
+							}
+						}
+						UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] PHASE3_AUDIT EquipSlots=%d ActiveParty=%d CampRoster=%d JournalQuests=%d CombatLog=%d"),
+							EquipSlots, ActiveParty, WeakBridge->CampCompanions.Num(), WeakBridge->ActiveQuests.Num(), WeakBridge->CombatLogHistory.Num());
+					}
+				}), 14.3f, false);
+
+				GetWorldTimerManager().SetTimer(T5bShot, FTimerDelegate::CreateLambda([]()
+				{
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03b_Journal.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3B %s"), *ShotPath);
+				}), 15.1f, false);
+
 				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([WeakThis]()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
@@ -320,20 +354,20 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
 						WeakThis->HudWidget->SetHudMode(EIWHudMode::ForgeAdventure);
 					}
-				}), 14.6f, false);
+				}), 15.8f, false);
 
 				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Forge.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
-				}), 15.6f, false);
+				}), 16.8f, false);
 
 				GetWorldTimerManager().SetTimer(T8, FTimerDelegate::CreateLambda([]()
 				{
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
 					FPlatformMisc::RequestExit(false);
-				}), 17.0f, false);
+				}), 18.2f, false);
 			}
 		}
 	}
@@ -364,6 +398,8 @@ void AIWPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Bridge->OnTacticalQueryUpdated.RemoveDynamic(this, &AIWPlayerController::HandleTacticalQueryUpdated);
 			Bridge->OnXpAwarded.RemoveDynamic(this, &AIWPlayerController::HandleXpAwarded);
 			Bridge->OnFleeAssessmentReceived.RemoveDynamic(this, &AIWPlayerController::HandleFleeAssessmentReceived);
+			Bridge->OnLevelUpOptionsReceived.RemoveDynamic(this, &AIWPlayerController::HandleLevelUpOptionsReceived);
+			Bridge->OnCombatLogReceived.RemoveDynamic(this, &AIWPlayerController::HandleCombatLogReceived);
 		}
 	}
 
@@ -810,5 +846,21 @@ void AIWPlayerController::HandleFleeAssessmentReceived(const FIWFleeAssessment& 
 	if (HudWidget.IsValid())
 	{
 		HudWidget->ShowFleeModal(Assessment);
+	}
+}
+
+void AIWPlayerController::HandleLevelUpOptionsReceived(const FIWLevelUpOptions& Options)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->ShowLevelUpModal(Options);
+	}
+}
+
+void AIWPlayerController::HandleCombatLogReceived(const FIWCombatLogEntry& Entry)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->AppendCombatLogEntry(Entry);
 	}
 }

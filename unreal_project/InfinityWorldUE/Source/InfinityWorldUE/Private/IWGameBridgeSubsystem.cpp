@@ -705,30 +705,62 @@ void UIWGameBridgeSubsystem::ProcessUeEngineResponse(const TSharedPtr<FJsonObjec
 		}
 	}
 
-	const TArray<TSharedPtr<FJsonValue>>* CombatLinesArr = nullptr;
-	if (RootObj->TryGetArrayField(TEXT("combatLines"), CombatLinesArr) && CombatLinesArr)
+	const TSharedPtr<FJsonObject>* LvlOptPtr = nullptr;
+	if (RootObj->TryGetObjectField(TEXT("levelUpOptions"), LvlOptPtr) && LvlOptPtr && LvlOptPtr->IsValid())
 	{
-		for (const auto& Val : *CombatLinesArr)
-		{
-			FString Line;
-			if (Val->TryGetString(Line) && !Line.IsEmpty())
-			{
-				OnDMNarrationReceived.Broadcast(CleanDisplayMarkdown(Line));
-			}
-		}
-	}
+		FIWLevelUpOptions Opts;
+		Opts.bValid = true;
+		(*LvlOptPtr)->TryGetStringField(TEXT("heroId"), Opts.HeroId);
+		(*LvlOptPtr)->TryGetStringField(TEXT("heroName"), Opts.HeroName);
+		(*LvlOptPtr)->TryGetStringField(TEXT("archetype"), Opts.Archetype);
+		(*LvlOptPtr)->TryGetNumberField(TEXT("currentLevel"), Opts.CurrentLevel);
+		(*LvlOptPtr)->TryGetNumberField(TEXT("nextLevel"), Opts.NextLevel);
+		(*LvlOptPtr)->TryGetNumberField(TEXT("currentMaxHp"), Opts.CurrentMaxHp);
+		(*LvlOptPtr)->TryGetNumberField(TEXT("baseNextMaxHp"), Opts.BaseNextMaxHp);
+		(*LvlOptPtr)->TryGetBoolField(TEXT("needsSubclass"), Opts.bNeedsSubclass);
+		(*LvlOptPtr)->TryGetStringField(TEXT("currentSubclassId"), Opts.CurrentSubclassId);
+		(*LvlOptPtr)->TryGetStringField(TEXT("currentSubclassName"), Opts.CurrentSubclassName);
+		(*LvlOptPtr)->TryGetStringField(TEXT("classUnlockTitle"), Opts.ClassUnlockTitle);
+		(*LvlOptPtr)->TryGetStringField(TEXT("classUnlockDesc"), Opts.ClassUnlockDesc);
+		(*LvlOptPtr)->TryGetStringField(TEXT("classUnlockAbilityId"), Opts.ClassUnlockAbilityId);
 
-	const TArray<TSharedPtr<FJsonValue>>* SysArr = nullptr;
-	if (RootObj->TryGetArrayField(TEXT("systemMessages"), SysArr) && SysArr)
-	{
-		for (const auto& Val : *SysArr)
+		const TArray<TSharedPtr<FJsonValue>>* ScArr = nullptr;
+		if ((*LvlOptPtr)->TryGetArrayField(TEXT("subclasses"), ScArr) && ScArr)
 		{
-			FString Line;
-			if (Val->TryGetString(Line) && !Line.IsEmpty())
+			for (const auto& V : *ScArr)
 			{
-				OnDMNarrationReceived.Broadcast(CleanDisplayMarkdown(Line));
+				const TSharedPtr<FJsonObject> SObj = V->AsObject();
+				if (!SObj.IsValid()) continue;
+				FIWLevelUpSubclassOption Sc;
+				SObj->TryGetStringField(TEXT("id"), Sc.Id);
+				SObj->TryGetStringField(TEXT("name"), Sc.Name);
+				SObj->TryGetStringField(TEXT("tagline"), Sc.Tagline);
+				SObj->TryGetStringField(TEXT("passiveName"), Sc.PassiveName);
+				SObj->TryGetStringField(TEXT("passiveDesc"), Sc.PassiveDesc);
+				SObj->TryGetStringField(TEXT("nextUnlockTitle"), Sc.NextUnlockTitle);
+				SObj->TryGetStringField(TEXT("nextUnlockDesc"), Sc.NextUnlockDesc);
+				SObj->TryGetStringField(TEXT("nextUnlockAbilityId"), Sc.NextUnlockAbilityId);
+				if (!Sc.Id.IsEmpty()) Opts.Subclasses.Add(Sc);
 			}
 		}
+
+		const TArray<TSharedPtr<FJsonValue>>* FtArr = nullptr;
+		if ((*LvlOptPtr)->TryGetArrayField(TEXT("feats"), FtArr) && FtArr)
+		{
+			for (const auto& V : *FtArr)
+			{
+				const TSharedPtr<FJsonObject> FObj = V->AsObject();
+				if (!FObj.IsValid()) continue;
+				FIWLevelUpFeatOption Ft;
+				FObj->TryGetStringField(TEXT("id"), Ft.Id);
+				FObj->TryGetStringField(TEXT("name"), Ft.Name);
+				FObj->TryGetStringField(TEXT("effectSummary"), Ft.EffectSummary);
+				FObj->TryGetStringField(TEXT("description"), Ft.Description);
+				if (!Ft.Id.IsEmpty()) Opts.Feats.Add(Ft);
+			}
+		}
+
+		OnLevelUpOptionsReceived.Broadcast(Opts);
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* RollsArr = nullptr;
@@ -759,6 +791,40 @@ void UIWGameBridgeSubsystem::ProcessUeEngineResponse(const TSharedPtr<FJsonObjec
 			}
 			LastDiceRoll = Roll;
 			OnDiceRollReceived.Broadcast(LastDiceRoll);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* CombatLinesArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("combatLines"), CombatLinesArr) && CombatLinesArr)
+	{
+		for (int32 LineIdx = 0; LineIdx < CombatLinesArr->Num(); ++LineIdx)
+		{
+			FString Line;
+			if ((*CombatLinesArr)[LineIdx]->TryGetString(Line) && !Line.IsEmpty())
+			{
+				const FString CleanLine = CleanDisplayMarkdown(Line);
+				const FIWRollRecord* OptRoll = (RollsArr && RollsArr->IsValidIndex(LineIdx) && LastDiceRoll.Total > 0) ? &LastDiceRoll : nullptr;
+				FIWCombatLogEntry CEntry = ClassifyCombatLogLine(CleanLine, OptRoll);
+				CombatLogHistory.Add(CEntry);
+				if (CombatLogHistory.Num() > 120)
+				{
+					CombatLogHistory.RemoveAt(0, CombatLogHistory.Num() - 120);
+				}
+				OnCombatLogReceived.Broadcast(CEntry);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SysArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("systemMessages"), SysArr) && SysArr)
+	{
+		for (const auto& Val : *SysArr)
+		{
+			FString Line;
+			if (Val->TryGetString(Line) && !Line.IsEmpty())
+			{
+				OnDMNarrationReceived.Broadcast(CleanDisplayMarkdown(Line));
+			}
 		}
 	}
 
@@ -1012,11 +1078,7 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 			const TSharedPtr<FJsonObject> ItemObj = Val->AsObject();
 			if (!ItemObj.IsValid()) continue;
 			FIWItem Item;
-			ItemObj->TryGetStringField(TEXT("name"), Item.Name);
-			ItemObj->TryGetNumberField(TEXT("quantity"), Item.Quantity);
-			ItemObj->TryGetStringField(TEXT("kind"), Item.Kind);
-			ItemObj->TryGetStringField(TEXT("rarity"), Item.Rarity);
-			ItemObj->TryGetStringField(TEXT("description"), Item.Description);
+			ParseItemObject(ItemObj, Item);
 			if (!Item.Name.IsEmpty())
 			{
 				PartyInventory.Add(Item);
@@ -1036,7 +1098,10 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 			QObj->TryGetStringField(TEXT("title"), Q.Title);
 			QObj->TryGetStringField(TEXT("status"), Q.Status);
 			QObj->TryGetStringField(TEXT("note"), Q.Note);
+			QObj->TryGetStringField(TEXT("description"), Q.Description);
 			QObj->TryGetStringField(TEXT("category"), Q.Category);
+			QObj->TryGetStringField(TEXT("location"), Q.Location);
+			QObj->TryGetStringField(TEXT("result"), Q.Result);
 			const TArray<TSharedPtr<FJsonValue>>* ObjArr = nullptr;
 			if (QObj->TryGetArrayField(TEXT("objectives"), ObjArr) && ObjArr)
 			{
@@ -1054,10 +1119,172 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 					}
 				}
 			}
+			const TArray<TSharedPtr<FJsonValue>>* HistArr = nullptr;
+			if (QObj->TryGetArrayField(TEXT("history"), HistArr) && HistArr)
+			{
+				for (const auto& Hv : *HistArr)
+				{
+					const TSharedPtr<FJsonObject> HObj = Hv->AsObject();
+					if (!HObj.IsValid()) continue;
+					FString HTxt;
+					HObj->TryGetStringField(TEXT("text"), HTxt);
+					if (!HTxt.IsEmpty()) Q.History.Add(HTxt);
+				}
+			}
 			if (!Q.Title.IsEmpty())
 			{
 				ActiveQuests.Add(Q);
 			}
+		}
+	}
+
+	LeaderId.Empty();
+	(*ActiveStateObj)->TryGetStringField(TEXT("leaderId"), LeaderId);
+
+	ActivePartyIds.Empty();
+	const TArray<TSharedPtr<FJsonValue>>* PartyIdsArr = nullptr;
+	if ((*ActiveStateObj)->TryGetArrayField(TEXT("partyIds"), PartyIdsArr) && PartyIdsArr)
+	{
+		for (const auto& V : *PartyIdsArr)
+		{
+			FString IdStr;
+			if (V->TryGetString(IdStr) && !IdStr.IsEmpty()) ActivePartyIds.Add(IdStr);
+		}
+	}
+
+	CampPartyIds.Empty();
+	const TArray<TSharedPtr<FJsonValue>>* CampIdsArr = nullptr;
+	if ((*ActiveStateObj)->TryGetArrayField(TEXT("campPartyIds"), CampIdsArr) && CampIdsArr)
+	{
+		for (const auto& V : *CampIdsArr)
+		{
+			FString IdStr;
+			if (V->TryGetString(IdStr) && !IdStr.IsEmpty()) CampPartyIds.Add(IdStr);
+		}
+	}
+
+	TMap<FString, FString> ParsedPartyGroups;
+	const TSharedPtr<FJsonObject>* GroupsPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("partyGroups"), GroupsPtr) && GroupsPtr && GroupsPtr->IsValid())
+	{
+		for (const auto& Pair : (*GroupsPtr)->Values)
+		{
+			FString EntKey, GrpVal;
+			EntKey = Pair.Key;
+			if (Pair.Value->TryGetString(GrpVal))
+			{
+				ParsedPartyGroups.Add(EntKey, GrpVal);
+			}
+		}
+	}
+
+	struct FApprovalRecord
+	{
+		int32 Score = 0;
+		FString Tier = TEXT("Neutral");
+		FString Reason;
+	};
+	TMap<FString, FApprovalRecord> ParsedApprovals;
+	const TSharedPtr<FJsonObject>* ApprovalPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("companionApproval"), ApprovalPtr) && ApprovalPtr && ApprovalPtr->IsValid())
+	{
+		for (const auto& Pair : (*ApprovalPtr)->Values)
+		{
+			const TSharedPtr<FJsonObject> AObj = Pair.Value->AsObject();
+			if (!AObj.IsValid()) continue;
+			FString EntKey;
+			EntKey = Pair.Key;
+			FApprovalRecord Rec;
+			AObj->TryGetNumberField(TEXT("score"), Rec.Score);
+			AObj->TryGetStringField(TEXT("tier"), Rec.Tier);
+			AObj->TryGetStringField(TEXT("recentReason"), Rec.Reason);
+			ParsedApprovals.Add(EntKey, Rec);
+		}
+	}
+
+	CampaignArc = FIWCampaignArc();
+	const TSharedPtr<FJsonObject>* ArcPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("campaignArc"), ArcPtr) && ArcPtr && ArcPtr->IsValid())
+	{
+		(*ArcPtr)->TryGetNumberField(TEXT("act"), CampaignArc.Act);
+		(*ArcPtr)->TryGetStringField(TEXT("title"), CampaignArc.Title);
+		(*ArcPtr)->TryGetStringField(TEXT("overarchingThreat"), CampaignArc.OverarchingThreat);
+		const TArray<TSharedPtr<FJsonValue>>* BeatsArr = nullptr;
+		if ((*ArcPtr)->TryGetArrayField(TEXT("beats"), BeatsArr) && BeatsArr)
+		{
+			for (const auto& Bv : *BeatsArr)
+			{
+				const TSharedPtr<FJsonObject> BObj = Bv->AsObject();
+				if (!BObj.IsValid()) continue;
+				FString Status;
+				BObj->TryGetStringField(TEXT("status"), Status);
+				// Spoiler-safe: never display upcoming hidden DM beats
+				if (!Status.Equals(TEXT("resolved"), ESearchCase::IgnoreCase)) continue;
+				FIWCampaignBeat Beat;
+				BObj->TryGetStringField(TEXT("id"), Beat.Id);
+				BObj->TryGetStringField(TEXT("title"), Beat.Title);
+				Beat.Status = Status;
+				BObj->TryGetStringField(TEXT("resolvedNote"), Beat.ResolvedNote);
+				CampaignArc.Beats.Add(Beat);
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* WcArr = nullptr;
+		if ((*ArcPtr)->TryGetArrayField(TEXT("worldConsequences"), WcArr) && WcArr)
+		{
+			for (const auto& Wv : *WcArr)
+			{
+				const TSharedPtr<FJsonObject> WObj = Wv->AsObject();
+				if (!WObj.IsValid()) continue;
+				FIWWorldConsequence Wc;
+				WObj->TryGetStringField(TEXT("id"), Wc.Id);
+				WObj->TryGetStringField(TEXT("summary"), Wc.Summary);
+				WObj->TryGetStringField(TEXT("sceneName"), Wc.SceneName);
+				if (!Wc.Summary.IsEmpty()) CampaignArc.WorldConsequences.Add(Wc);
+			}
+		}
+	}
+
+	Factions.Empty();
+	const TSharedPtr<FJsonObject>* FactionsPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("factions"), FactionsPtr) && FactionsPtr && FactionsPtr->IsValid())
+	{
+		for (const auto& Pair : (*FactionsPtr)->Values)
+		{
+			const TSharedPtr<FJsonObject> FObj = Pair.Value->AsObject();
+			if (!FObj.IsValid()) continue;
+			FIWFactionStanding Fac;
+			Fac.Id = Pair.Key;
+			FObj->TryGetStringField(TEXT("id"), Fac.Id);
+			FObj->TryGetStringField(TEXT("name"), Fac.Name);
+			FObj->TryGetNumberField(TEXT("reputation"), Fac.Reputation);
+			FObj->TryGetStringField(TEXT("tier"), Fac.Tier);
+			const TArray<TSharedPtr<FJsonValue>>* NotesArr = nullptr;
+			if (FObj->TryGetArrayField(TEXT("notes"), NotesArr) && NotesArr && NotesArr->Num() > 0)
+			{
+				(*NotesArr)[NotesArr->Num() - 1]->TryGetString(Fac.LatestNote);
+			}
+			if (!Fac.Name.IsEmpty()) Factions.Add(Fac);
+		}
+	}
+
+	RecurringNpcs.Empty();
+	const TSharedPtr<FJsonObject>* NpcsPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("recurringNpcs"), NpcsPtr) && NpcsPtr && NpcsPtr->IsValid())
+	{
+		for (const auto& Pair : (*NpcsPtr)->Values)
+		{
+			const TSharedPtr<FJsonObject> NObj = Pair.Value->AsObject();
+			if (!NObj.IsValid()) continue;
+			FIWRecurringNpc Rec;
+			Rec.Id = Pair.Key;
+			NObj->TryGetStringField(TEXT("id"), Rec.Id);
+			NObj->TryGetStringField(TEXT("name"), Rec.Name);
+			NObj->TryGetStringField(TEXT("role"), Rec.Role);
+			NObj->TryGetStringField(TEXT("lastSeenScene"), Rec.LastSeenScene);
+			NObj->TryGetStringField(TEXT("attitude"), Rec.Attitude);
+			NObj->TryGetStringField(TEXT("summary"), Rec.Summary);
+			NObj->TryGetBoolField(TEXT("alive"), Rec.bAlive);
+			if (!Rec.Name.IsEmpty()) RecurringNpcs.Add(Rec);
 		}
 	}
 
@@ -1170,29 +1397,71 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		}
 	}
 
-	// Parse entities BEFORE broadcasting OnSceneBlueprintLoaded so scene builders never spawn stale entities from the previous room
+	// Parse scene & entities BEFORE broadcasting OnSceneBlueprintLoaded so scene builders never see stale room/camp roster entities
+	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
+	bool bSceneParsedFromState = false;
+	bool bSceneParsedFromRoot = false;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
+	{
+		ParseSceneObject(*ScenePtr, CurrentScene);
+		bSceneParsedFromState = true;
+	}
+	else if (RootObj->HasField(TEXT("obstacles")) && RootObj->HasField(TEXT("width")))
+	{
+		ParseSceneObject(RootObj, CurrentScene);
+		bSceneParsedFromRoot = true;
+	}
+
 	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
 	bool bHasParsedEntities = false;
 	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
 	{
-		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
+		TArray<FIWEntity> AllParsedEntities;
+		ParseEntitiesObject(*EntitiesPtr, AllParsedEntities);
+
+		CurrentEntities.Empty();
+		CampCompanions.Empty();
+		for (FIWEntity& Ent : AllParsedEntities)
+		{
+			Ent.bIsLeader = (!LeaderId.IsEmpty() && Ent.Id == LeaderId) || Ent.bIsPlayer;
+			Ent.bInCampRoster = CampPartyIds.Contains(Ent.Id);
+			if (const FString* Grp = ParsedPartyGroups.Find(Ent.Id))
+			{
+				Ent.PartyGroup = *Grp;
+			}
+			if (const FApprovalRecord* App = ParsedApprovals.Find(Ent.Id))
+			{
+				Ent.ApprovalScore = App->Score;
+				Ent.ApprovalTier = App->Tier;
+				Ent.ApprovalReason = App->Reason;
+			}
+			Ent.XpToNextLevel = GetXpThresholdForLevel(Ent.Level);
+			Ent.bCanLevelUp = (Ent.Faction == TEXT("party") && !Ent.Archetype.IsEmpty() && Ent.Xp >= Ent.XpToNextLevel);
+
+			if (Ent.bInCampRoster)
+			{
+				CampCompanions.Add(Ent);
+			}
+			// Render camp-roster companions only when visiting Camp Sanctuary (never on adventure maps)
+			if (!Ent.bInCampRoster || CurrentScene.bIsCamp)
+			{
+				CurrentEntities.Add(Ent);
+			}
+		}
 		EnsureSelectedHeroValid();
 		bHasParsedEntities = true;
 	}
 
-	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
-	if ((*ActiveStateObj)->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
+	if (bSceneParsedFromState)
 	{
-		ParseSceneObject(*ScenePtr, CurrentScene);
 		if (PrevSceneId != CurrentScene.Id || bPrevIsCamp != CurrentScene.bIsCamp)
 		{
 			OnSceneBlueprintLoaded.Broadcast(CurrentScene);
 		}
 		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
-	else if (RootObj->HasField(TEXT("obstacles")) && RootObj->HasField(TEXT("width")))
+	else if (bSceneParsedFromRoot)
 	{
-		ParseSceneObject(RootObj, CurrentScene);
 		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
 		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
@@ -1257,6 +1526,27 @@ const FIWEntity* UIWGameBridgeSubsystem::FindEntityById(const FString& EntityId)
 		if (Ent.Id == EntityId) return &Ent;
 	}
 	return nullptr;
+}
+
+const FIWEntity* UIWGameBridgeSubsystem::FindAnyRosterEntityById(const FString& EntityId) const
+{
+	if (const FIWEntity* Active = FindEntityById(EntityId))
+	{
+		return Active;
+	}
+	for (const FIWEntity& CampEnt : CampCompanions)
+	{
+		if (CampEnt.Id == EntityId) return &CampEnt;
+	}
+	return nullptr;
+}
+
+int32 UIWGameBridgeSubsystem::GetXpThresholdForLevel(int32 Level)
+{
+	// Matches shared/rules.ts XP_THRESHOLDS = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000]
+	static const int32 Thresholds[] = { 0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000 };
+	const int32 Clamped = FMath::Clamp(Level, 1, 9);
+	return Thresholds[Clamped];
 }
 
 FString UIWGameBridgeSubsystem::GetSelectedHeroName() const
@@ -1657,9 +1947,106 @@ void UIWGameBridgeSubsystem::UseInventoryItem(const FString& ItemName)
 
 void UIWGameBridgeSubsystem::TriggerLevelUp(const FString& HeroId)
 {
+	RequestLevelUpOptions(HeroId);
+}
+
+void UIWGameBridgeSubsystem::EquipInventoryItem(const FString& HeroId, const FString& ItemName, const FString& Slot)
+{
+	EnsureSelectedHeroValid();
 	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
 	Extra->SetStringField(TEXT("actorId"), HeroId.IsEmpty() ? SelectedHeroId : HeroId);
+	Extra->SetStringField(TEXT("itemName"), ItemName);
+	if (!Slot.IsEmpty()) Extra->SetStringField(TEXT("slot"), Slot);
+	SendUeAction(TEXT("equip"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::UnequipHeroSlot(const FString& HeroId, const FString& Slot)
+{
+	EnsureSelectedHeroValid();
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("actorId"), HeroId.IsEmpty() ? SelectedHeroId : HeroId);
+	Extra->SetStringField(TEXT("slot"), Slot);
+	SendUeAction(TEXT("unequip"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::RequestLevelUpOptions(const FString& HeroId)
+{
+	EnsureSelectedHeroValid();
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("actorId"), HeroId.IsEmpty() ? SelectedHeroId : HeroId);
+	SendUeAction(TEXT("get_level_up_options"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::ConfirmHeroLevelUp(const FString& HeroId, const FString& SubclassId, const TMap<FString, int32>& AttributeBoosts, const FString& FeatId, const FString& UnlockedAbilityId)
+{
+	EnsureSelectedHeroValid();
+	TSharedRef<FJsonObject> ChoicesObj = MakeShared<FJsonObject>();
+	if (!SubclassId.IsEmpty())
+	{
+		ChoicesObj->SetStringField(TEXT("chosenSubclassId"), SubclassId);
+	}
+	if (!FeatId.IsEmpty())
+	{
+		ChoicesObj->SetStringField(TEXT("chosenFeatId"), FeatId);
+	}
+	else if (AttributeBoosts.Num() > 0)
+	{
+		TSharedRef<FJsonObject> BoostObj = MakeShared<FJsonObject>();
+		for (const auto& Pair : AttributeBoosts)
+		{
+			if (Pair.Value > 0)
+			{
+				BoostObj->SetNumberField(Pair.Key, Pair.Value);
+			}
+		}
+		ChoicesObj->SetObjectField(TEXT("attributeBoosts"), BoostObj);
+	}
+	if (!UnlockedAbilityId.IsEmpty())
+	{
+		ChoicesObj->SetStringField(TEXT("unlockedAbilityId"), UnlockedAbilityId);
+	}
+
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("actorId"), HeroId.IsEmpty() ? SelectedHeroId : HeroId);
+	Extra->SetObjectField(TEXT("choices"), ChoicesObj);
 	SendUeAction(TEXT("level_up"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::SwapCampCompanion(const FString& BenchActiveId, const FString& ActivateCampId)
+{
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("memberId"), BenchActiveId);
+	Extra->SetStringField(TEXT("campId"), ActivateCampId);
+	SendUeAction(TEXT("swap_camp_companion"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::SendHeroToCamp(const FString& MemberId)
+{
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("memberId"), MemberId);
+	SendUeAction(TEXT("send_to_camp"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::BringCampCompanionToParty(const FString& CampId)
+{
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("campId"), CampId);
+	SendUeAction(TEXT("bring_to_party"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::DismissCompanion(const FString& MemberId)
+{
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("memberId"), MemberId);
+	SendUeAction(TEXT("dismiss_companion"), Extra, false);
+}
+
+void UIWGameBridgeSubsystem::SetPartyMemberGroup(const FString& MemberId, const FString& Group)
+{
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	if (!MemberId.IsEmpty()) Extra->SetStringField(TEXT("memberId"), MemberId);
+	Extra->SetStringField(TEXT("group"), Group);
+	SendUeAction(TEXT("set_party_group"), Extra, false);
 }
 
 void UIWGameBridgeSubsystem::EndCombatTurn()
@@ -2717,6 +3104,160 @@ void UIWGameBridgeSubsystem::ParseSceneObject(const TSharedPtr<FJsonObject>& Sce
 			OutScene.Surfaces.Add(Item);
 		}
 	}
+
+	const TArray<TSharedPtr<FJsonValue>>* PuzzlesArr = nullptr;
+	if (SceneObj->TryGetArrayField(TEXT("puzzles"), PuzzlesArr))
+	{
+		for (const auto& Val : *PuzzlesArr)
+		{
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FIWScenePuzzle Puz;
+			Obj->TryGetStringField(TEXT("id"), Puz.Id);
+			Obj->TryGetStringField(TEXT("title"), Puz.Title);
+			Obj->TryGetStringField(TEXT("archetype"), Puz.Archetype);
+			Obj->TryGetStringField(TEXT("status"), Puz.Status);
+			Obj->TryGetNumberField(TEXT("hintTierUsed"), Puz.HintTierUsed);
+
+			const TArray<TSharedPtr<FJsonValue>>* HintArr = nullptr;
+			if (Obj->TryGetArrayField(TEXT("hintLadder"), HintArr) && HintArr)
+			{
+				const int32 MaxHints = FMath::Min(HintArr->Num(), FMath::Max(0, Puz.HintTierUsed));
+				for (int32 i = 0; i < MaxHints; ++i)
+				{
+					FString HStr;
+					if ((*HintArr)[i]->TryGetString(HStr) && !HStr.IsEmpty()) Puz.Hints.Add(HStr);
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* ClueArr = nullptr;
+			if (Obj->TryGetArrayField(TEXT("clues"), ClueArr) && ClueArr)
+			{
+				for (const auto& Cv : *ClueArr)
+				{
+					const TSharedPtr<FJsonObject> CObj = Cv->AsObject();
+					if (!CObj.IsValid()) continue;
+					bool bRev = false;
+					CObj->TryGetBoolField(TEXT("revealed"), bRev);
+					if (!bRev && !Puz.Status.Equals(TEXT("solved"), ESearchCase::IgnoreCase)) continue;
+					FString CTitle, CText;
+					CObj->TryGetStringField(TEXT("title"), CTitle);
+					CObj->TryGetStringField(TEXT("text"), CText);
+					if (!CText.IsEmpty())
+					{
+						Puz.Clues.Add(CTitle.IsEmpty() ? CText : FString::Printf(TEXT("%s: %s"), *CTitle, *CText));
+					}
+				}
+			}
+			if (!Puz.Title.IsEmpty()) OutScene.Puzzles.Add(Puz);
+		}
+	}
+}
+
+void UIWGameBridgeSubsystem::ParseItemObject(const TSharedPtr<FJsonObject>& ItemObj, FIWItem& OutItem)
+{
+	if (!ItemObj.IsValid()) return;
+	ItemObj->TryGetStringField(TEXT("name"), OutItem.Name);
+	ItemObj->TryGetNumberField(TEXT("quantity"), OutItem.Quantity);
+	ItemObj->TryGetStringField(TEXT("kind"), OutItem.Kind);
+	ItemObj->TryGetStringField(TEXT("rarity"), OutItem.Rarity);
+	ItemObj->TryGetStringField(TEXT("description"), OutItem.Description);
+	ItemObj->TryGetStringField(TEXT("slot"), OutItem.Slot);
+
+	const FString KindL = OutItem.Kind.ToLower();
+	const FString NameL = OutItem.Name.ToLower();
+	OutItem.bEquipable = !(KindL == TEXT("potion") || KindL == TEXT("scroll") || KindL == TEXT("key") || KindL == TEXT("food") ||
+		NameL.Contains(TEXT("potion")) || NameL.Contains(TEXT("draught")) || NameL.Contains(TEXT("ration")) || NameL.Contains(TEXT("key")));
+
+	if (OutItem.bEquipable && OutItem.Slot.IsEmpty())
+	{
+		if (NameL.Contains(TEXT("shield")) || NameL.Contains(TEXT("buckler")) || NameL.Contains(TEXT("orb")) || NameL.Contains(TEXT("tome")) || NameL.Contains(TEXT("spellbook")))
+			OutItem.Slot = TEXT("offHand");
+		else if (NameL.Contains(TEXT("helm")) || NameL.Contains(TEXT("hood")) || NameL.Contains(TEXT("circlet")) || NameL.Contains(TEXT("crown")) || NameL.Contains(TEXT("hat")) || NameL.Contains(TEXT("bascinet")) || NameL.Contains(TEXT("cowl")) || NameL.Contains(TEXT("diadem")))
+			OutItem.Slot = TEXT("head");
+		else if (NameL.Contains(TEXT("plate")) || NameL.Contains(TEXT("mail")) || NameL.Contains(TEXT("cuirass")) || NameL.Contains(TEXT("hauberk")) || NameL.Contains(TEXT("tunic")) || NameL.Contains(TEXT("robe")) || NameL.Contains(TEXT("jerkin")) || NameL.Contains(TEXT("doublet")) || KindL == TEXT("armor"))
+			OutItem.Slot = TEXT("armor");
+		else if (NameL.Contains(TEXT("ring")) || NameL.Contains(TEXT("amulet")) || NameL.Contains(TEXT("pendant")) || NameL.Contains(TEXT("necklace")) || NameL.Contains(TEXT("cloak")) || NameL.Contains(TEXT("boots")) || NameL.Contains(TEXT("gloves")) || NameL.Contains(TEXT("talisman")))
+			OutItem.Slot = TEXT("accessory");
+		else
+			OutItem.Slot = TEXT("mainHand");
+	}
+
+	TArray<FString> BonusParts;
+	const TSharedPtr<FJsonObject>* BonusPtr = nullptr;
+	if (ItemObj->TryGetObjectField(TEXT("bonuses"), BonusPtr) && BonusPtr && BonusPtr->IsValid())
+	{
+		auto CheckBonus = [&](const TCHAR* Field, const TCHAR* ShortLabel)
+		{
+			double V = 0.0;
+			if ((*BonusPtr)->TryGetNumberField(Field, V) && FMath::Abs(V) > 0.01)
+			{
+				const int32 IV = FMath::RoundToInt(V);
+				BonusParts.Add(FString::Printf(TEXT("%s%d %s"), IV >= 0 ? TEXT("+") : TEXT(""), IV, ShortLabel));
+			}
+		};
+		CheckBonus(TEXT("defense"), TEXT("DEF"));
+		CheckBonus(TEXT("speed"), TEXT("SPD"));
+		CheckBonus(TEXT("maxHp"), TEXT("HP"));
+		CheckBonus(TEXT("might"), TEXT("MGT"));
+		CheckBonus(TEXT("agility"), TEXT("AGI"));
+		CheckBonus(TEXT("resilience"), TEXT("RES"));
+		CheckBonus(TEXT("intellect"), TEXT("INT"));
+		CheckBonus(TEXT("awareness"), TEXT("AWR"));
+		CheckBonus(TEXT("presence"), TEXT("PRE"));
+	}
+	OutItem.BonusSummary = FString::Join(BonusParts, TEXT(" · "));
+}
+
+FIWCombatLogEntry UIWGameBridgeSubsystem::ClassifyCombatLogLine(const FString& Line, const FIWRollRecord* OptRoll)
+{
+	FIWCombatLogEntry Entry;
+	Entry.Text = Line;
+	const FString L = Line.ToLower();
+	if (L.Contains(TEXT("crit")))
+	{
+		Entry.Badge = TEXT("CRIT");
+		Entry.Category = TEXT("damage");
+		Entry.AccentHex = TEXT("#fbbf24");
+	}
+	else if (L.Contains(TEXT("miss")) || L.Contains(TEXT("saved")) || L.Contains(TEXT("resists")))
+	{
+		Entry.Badge = L.Contains(TEXT("miss")) ? TEXT("MISS") : TEXT("SAVE");
+		Entry.Category = TEXT("damage");
+		Entry.AccentHex = TEXT("#94a3b8");
+	}
+	else if (L.Contains(TEXT("heal")) || L.Contains(TEXT("restor")) || L.Contains(TEXT("temp hp")))
+	{
+		Entry.Badge = TEXT("HEAL");
+		Entry.Category = TEXT("damage");
+		Entry.AccentHex = TEXT("#34d399");
+	}
+	else if (L.Contains(TEXT("stunned")) || L.Contains(TEXT("prone")) || L.Contains(TEXT("blinded")) || L.Contains(TEXT("burning")) ||
+		L.Contains(TEXT("blessed")) || L.Contains(TEXT("hasted")) || L.Contains(TEXT("slowed")) || L.Contains(TEXT("hidden")) ||
+		L.Contains(TEXT("marked")) || L.Contains(TEXT("ward")) || L.Contains(TEXT("rage")))
+	{
+		Entry.Badge = TEXT("EFFECT");
+		Entry.Category = TEXT("status");
+		Entry.AccentHex = TEXT("#c084fc");
+	}
+	else if (L.Contains(TEXT("dmg")) || L.Contains(TEXT("damage")) || L.Contains(TEXT("hit")) || L.Contains(TEXT("strike")) || L.Contains(TEXT("slash")))
+	{
+		Entry.Badge = TEXT("HIT");
+		Entry.Category = TEXT("damage");
+		Entry.AccentHex = TEXT("#f87171");
+	}
+	else
+	{
+		Entry.Badge = TEXT("TURN");
+		Entry.Category = TEXT("status");
+		Entry.AccentHex = TEXT("#38bdf8");
+	}
+
+	if (OptRoll && OptRoll->Total > 0)
+	{
+		Entry.RollSummary = FString::Printf(TEXT("d%d=%d %s%d -> %d"),
+			OptRoll->Sides, OptRoll->DieResult, OptRoll->Modifier >= 0 ? TEXT("+") : TEXT(""), OptRoll->Modifier, OptRoll->Total);
+	}
+	return Entry;
 }
 
 void UIWGameBridgeSubsystem::ParseEntitiesObject(const TSharedPtr<FJsonObject>& EntitiesObj, TArray<FIWEntity>& OutEntities) const
@@ -2805,6 +3346,48 @@ void UIWGameBridgeSubsystem::ParseEntitiesObject(const TSharedPtr<FJsonObject>& 
 		Obj->TryGetBoolField(TEXT("isBoss"), Ent.bIsBoss);
 		Obj->TryGetBoolField(TEXT("isPlayer"), Ent.bIsPlayer);
 		Obj->TryGetBoolField(TEXT("isNpc"), Ent.bIsNpc);
+		Obj->TryGetStringField(TEXT("subclass"), Ent.Subclass);
+		Obj->TryGetStringField(TEXT("subclassName"), Ent.SubclassName);
+		Obj->TryGetStringField(TEXT("origin"), Ent.Origin);
+		Obj->TryGetStringField(TEXT("bio"), Ent.Bio);
+		Obj->TryGetStringField(TEXT("pronouns"), Ent.Pronouns);
+
+		const TArray<TSharedPtr<FJsonValue>>* FeatsArr = nullptr;
+		if (Obj->TryGetArrayField(TEXT("feats"), FeatsArr) && FeatsArr)
+		{
+			for (const auto& Fv : *FeatsArr)
+			{
+				FString FStr;
+				if (Fv->TryGetString(FStr) && !FStr.IsEmpty()) Ent.Feats.Add(FStr);
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* PassivesArr = nullptr;
+		if (Obj->TryGetArrayField(TEXT("passives"), PassivesArr) && PassivesArr)
+		{
+			for (const auto& Pv : *PassivesArr)
+			{
+				FString PStr;
+				if (Pv->TryGetString(PStr) && !PStr.IsEmpty()) Ent.Passives.Add(PStr);
+			}
+		}
+		const TSharedPtr<FJsonObject>* EquipPtr = nullptr;
+		if (Obj->TryGetObjectField(TEXT("equipment"), EquipPtr) && EquipPtr && EquipPtr->IsValid())
+		{
+			for (const auto& EP : (*EquipPtr)->Values)
+			{
+				const TSharedPtr<FJsonObject> EItemObj = EP.Value->AsObject();
+				if (!EItemObj.IsValid()) continue;
+				FString SlotKey;
+				SlotKey = EP.Key;
+				FIWItem EqItem;
+				ParseItemObject(EItemObj, EqItem);
+				if (EqItem.Slot.IsEmpty()) EqItem.Slot = SlotKey;
+				if (!EqItem.Name.IsEmpty())
+				{
+					Ent.Equipment.Add(SlotKey, EqItem);
+				}
+			}
+		}
 		OutEntities.Add(Ent);
 	}
 }

@@ -64,6 +64,14 @@ enum class EIWDrawerTab : uint8
 	Saves
 };
 
+enum class EIWJournalSubTab : uint8
+{
+	Quests,
+	LoreNpcs,
+	Factions,
+	Puzzles
+};
+
 /**
  * Cross-platform (Windows & Mac) Baldur's Gate 3-style obsidian-and-gold Slate UI:
  * 1) Orbiting 3D Arena Landing Screen
@@ -93,6 +101,10 @@ public:
 	void HideQuickInteractPopover();
 	void ShowXpToast(int32 XpAmount, const TArray<FString>& LevelUpReadyIds);
 	void ShowFleeModal(const FIWFleeAssessment& Assessment);
+	void ShowLevelUpModal(const FIWLevelUpOptions& Options);
+	void AppendCombatLogEntry(const FIWCombatLogEntry& Entry);
+	void ToggleCombatLog(bool bForceOpen = false);
+	void SetJournalSubTab(EIWJournalSubTab SubTab);
 	void ToggleDrawerTab(EIWDrawerTab Tab);
 	void ToggleWorldMap();
 	void ToggleCamp();
@@ -237,8 +249,36 @@ private:
 	TSharedPtr<SButton> FleeConfirmBtn;
 	FIWFleeAssessment ActiveFleeAssessment;
 
+	// Phase 3 Interactive Level-Up Wizard Modal
+	TSharedPtr<SBorder> LevelUpModalRoot;
+	TSharedPtr<STextBlock> LevelUpHeaderText;
+	TSharedPtr<STextBlock> LevelUpPreviewStatsText;
+	TSharedPtr<SVerticalBox> LevelUpBodyBox;
+	TSharedPtr<SButton> LevelUpConfirmBtn;
+	FIWLevelUpOptions ActiveLevelUpOptions;
+	FString LevelUpSelectedSubclassId;
+	bool bLevelUpUseFeat = false;
+	FString LevelUpSelectedFeatId;
+	TMap<FString, int32> LevelUpAttrBoosts;
+	int32 LevelUpPointsRemaining = 2;
+
+	// Phase 3 Separate Collapsible Combat Log Panel
+	bool bCombatLogOpen = false;
+	bool bWasCombatActiveLastRefresh = false;
+	FString ActiveCombatLogFilter = TEXT("all");
+	TSharedPtr<SButton> CombatLogCollapsedBtn;
+	TSharedPtr<STextBlock> CombatLogCollapsedText;
+	TSharedPtr<SBorder> CombatLogExpandedRoot;
+	TSharedPtr<STextBlock> CombatLogRoundText;
+	TSharedPtr<SButton> CombatLogFilterAllBtn;
+	TSharedPtr<SButton> CombatLogFilterDamageBtn;
+	TSharedPtr<SButton> CombatLogFilterStatusBtn;
+	TSharedPtr<SScrollBox> CombatLogScrollBox;
+
 	// Right-Side Obsidian RPG Drawer widgets
 	EIWDrawerTab ActiveDrawerTab = EIWDrawerTab::None;
+	EIWJournalSubTab ActiveJournalTab = EIWJournalSubTab::Quests;
+	FString ActiveEquipPickerSlot;
 	TSharedPtr<SWidget> DrawerRoot;
 	TSharedPtr<STextBlock> DrawerTitleText;
 	TSharedPtr<SVerticalBox> DrawerContentBox;
@@ -291,6 +331,9 @@ private:
 	TSharedPtr<SEditableTextBox> WorldMapCustomRealmInput;
 	TSharedPtr<SVerticalBox> WorldMapListBox;
 	TSharedPtr<STextBlock> CampStatusText;
+	TSharedPtr<SVerticalBox> CampRosterListBox;
+	FString SelectedBenchMemberId;
+	FString ConfirmKickMemberId;
 
 	// 2-Column 6-Tab Character & Realm Creator widgets
 	FIWHeroCreationSpec DraftSpec;
@@ -337,6 +380,9 @@ private:
 	void RebuildSkillsDrawer();
 	void RebuildWorldMapContents();
 	void RebuildCampContents();
+	void RebuildLevelUpModal();
+	void RebuildCombatLogPanel();
+	static FLinearColor ParseHexColorSafe(const FString& Hex, const FLinearColor& Fallback);
 	static int32 GetSkillAttributeMod(const FIWEntity* Hero, const FString& SkillName);
 	static FString FormatAttrMod(int32 Score);
 	static FLinearColor GetRarityColor(const FString& Rarity);
@@ -436,4 +482,29 @@ private:
 	FReply OnXpToastLevelUpClicked();
 	FReply OnConfirmFleeClicked();
 	FReply OnCancelFleeClicked();
+
+	// Phase 3 Equipment, Level-Up Wizard, Camp Roster, Journal, Combat Log Handlers
+	FReply OnToggleEquipSlotPicker(FString SlotId);
+	FReply OnEquipItemClicked(FString HeroId, FString ItemName, FString SlotId);
+	FReply OnUnequipSlotClicked(FString HeroId, FString SlotId);
+	FReply OnSelectJournalTab(EIWJournalSubTab SubTab);
+	FReply OnAskAboutQuestClicked(FString QuestTitle);
+	FReply OnSelectLevelUpSubclass(FString SubclassId);
+	FReply OnSelectLevelUpGrowthMode(bool bUseFeat);
+	FReply OnAdjustLevelUpAttr(FString AttrKey, int32 Delta);
+	FReply OnSelectLevelUpFeat(FString FeatId);
+	FReply OnConfirmLevelUpClicked();
+	FReply OnCancelLevelUpClicked();
+	FReply OnOpenRosterModalClicked();
+	FReply OnSelectBenchMember(FString MemberId);
+	FReply OnSwapCampCompanion(FString BenchId, FString CampId);
+	FReply OnSendMemberToCamp(FString MemberId);
+	FReply OnBringCampToParty(FString CampId);
+	FReply OnDismissCompanionClicked(FString MemberId);
+	FReply OnConfirmDismissCompanion(FString MemberId);
+	FReply OnCancelDismissCompanion();
+	FReply OnSetMemberGroupClicked(FString MemberId, FString Group);
+	FReply OnToggleGroupAllClicked();
+	FReply OnToggleCombatLogClicked();
+	FReply OnSetCombatLogFilter(FString FilterCat);
 };

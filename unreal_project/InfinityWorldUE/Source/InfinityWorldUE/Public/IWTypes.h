@@ -153,6 +153,36 @@ struct INFINITYWORLDUE_API FIWExit
 };
 
 USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	int32 Quantity = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Kind = TEXT("misc");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Rarity = TEXT("common");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString Slot;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	FString BonusSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
+	bool bEquipable = false;
+};
+
+USTRUCT(BlueprintType)
 struct INFINITYWORLDUE_API FIWEntity
 {
 	GENERATED_BODY()
@@ -255,6 +285,81 @@ struct INFINITYWORLDUE_API FIWEntity
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
 	TMap<FString, int32> AbilityUses;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Subclass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString SubclassName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Origin;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Bio;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString Pronouns;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TArray<FString> Feats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TArray<FString> Passives;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TMap<FString, FIWItem> Equipment;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 ApprovalScore = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString ApprovalTier = TEXT("Neutral");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString ApprovalReason;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bInCampRoster = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsLeader = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	FString PartyGroup = TEXT("group1");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bCanLevelUp = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 XpToNextLevel = 100;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWScenePuzzle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	FString Archetype;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	FString Status = TEXT("unsolved");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	int32 HintTierUsed = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	TArray<FString> Hints;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Puzzle")
+	TArray<FString> Clues;
 };
 
 USTRUCT(BlueprintType)
@@ -348,6 +453,9 @@ struct INFINITYWORLDUE_API FIWSceneBlueprint
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
 	bool bIsCamp = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	TArray<FIWScenePuzzle> Puzzles;
 };
 
 USTRUCT(BlueprintType)
@@ -444,27 +552,6 @@ struct INFINITYWORLDUE_API FIWSavedPremise
 };
 
 USTRUCT(BlueprintType)
-struct INFINITYWORLDUE_API FIWItem
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
-	FString Name;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
-	int32 Quantity = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
-	FString Kind = TEXT("misc");
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
-	FString Rarity = TEXT("common");
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Inventory")
-	FString Description;
-};
-
-USTRUCT(BlueprintType)
 struct INFINITYWORLDUE_API FIWQuest
 {
 	GENERATED_BODY()
@@ -479,10 +566,247 @@ struct INFINITYWORLDUE_API FIWQuest
 	FString Note;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
 	FString Category = TEXT("main");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Location;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	FString Result;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
 	TArray<FString> Objectives;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Quests")
+	TArray<FString> History;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCampaignBeat
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Status = TEXT("resolved");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString ResolvedNote;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWWorldConsequence
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Summary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString SceneName;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCampaignArc
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	int32 Act = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString OverarchingThreat;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	TArray<FIWCampaignBeat> Beats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	TArray<FIWWorldConsequence> WorldConsequences;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWFactionStanding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	int32 Reputation = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Tier = TEXT("Neutral");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString LatestNote;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWRecurringNpc
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Role;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString LastSeenScene;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Attitude = TEXT("neutral");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	FString Summary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Journal")
+	bool bAlive = true;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWLevelUpSubclassOption
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Tagline;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString PassiveName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString PassiveDesc;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString NextUnlockTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString NextUnlockDesc;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString NextUnlockAbilityId;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWLevelUpFeatOption
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString EffectSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Description;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWLevelUpOptions
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	bool bValid = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString HeroId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString HeroName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString Archetype;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	int32 CurrentLevel = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	int32 NextLevel = 2;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	int32 CurrentMaxHp = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	int32 BaseNextMaxHp = 18;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	bool bNeedsSubclass = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString CurrentSubclassId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString CurrentSubclassName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	TArray<FIWLevelUpSubclassOption> Subclasses;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	TArray<FIWLevelUpFeatOption> Feats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString ClassUnlockTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString ClassUnlockDesc;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|LevelUp")
+	FString ClassUnlockAbilityId;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWCombatLogEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString Badge = TEXT("TURN");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString Text;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString Category = TEXT("info");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString AccentHex = TEXT("#38bdf8");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString RollSummary;
 };
 
 USTRUCT(BlueprintType)

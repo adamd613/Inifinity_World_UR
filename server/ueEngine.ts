@@ -11,6 +11,11 @@ import type {
 } from '../shared/types.js'
 import {
   ABILITIES,
+  ARCHETYPES,
+  CLASS_LEVEL_UNLOCKS,
+  FEATS,
+  SUBCLASSES,
+  XP_THRESHOLDS,
   areEntitiesHostile,
   assessCombatEscape,
   attemptCombatEscape,
@@ -22,12 +27,15 @@ import {
   chooseTacticalEnemyPlan,
   computeTacticalHitPreview,
   effectiveSpeed,
+  getAvailableFeats,
+  getSubclassesForArchetype,
   hasCondition,
   initiativeBonus,
   initialUses,
   isLeavingMeleeReach,
   isTileMovementAbility,
   isWithinAbilityRange,
+  maxHpFor,
   resolveAbility,
   rollDeathSave,
   resolveOpportunityAttack,
@@ -40,14 +48,17 @@ import {
   applyLevelUp,
   applyPuzzleEvalRewards,
   awardXp,
+  bringCampCompanionToActive,
   buildZoneArrivalMessage,
   clone,
   createStarterGameState,
   currentActor,
+  dismissCompanion,
   enterScene,
   findEntity,
   getActiveSharedBlock,
   getGroupFollowers,
+  getPartyMemberGroup,
   hostiles,
   isEntityInActiveBlock,
   isPlaceholderSceneName,
@@ -59,7 +70,11 @@ import {
   performShortRest,
   pushPendingWorldEvent,
   sceneLogMeta,
+  sendActiveMemberToCamp,
+  setPartyMemberGroup,
+  swapPartyAndCampMember,
   tagLogsWithCurrentScene,
+  togglePartyGroupAll,
   updateZoneSummary,
   useInventoryItem,
 } from '../shared/state.js'
@@ -72,7 +87,14 @@ import {
   resolveAbilityOnEnvironment,
   resolveStepTriggers,
 } from '../shared/puzzles.js'
-import { rollProceduralLoot, equipItemToEntity, unequipItemFromEntity } from '../shared/equipment.js'
+import {
+  rollProceduralLoot,
+  equipItemToEntity,
+  unequipItemFromEntity,
+  getItemBonuses,
+  inferItemSlot,
+  isItemEquipable,
+} from '../shared/equipment.js'
 import { adjacentReachable, buildGrid, flood, idx, isWalkable, lineOfSight, nearestFree, pathTo } from '../shared/grid.js'
 import { calculateEncounterRating } from '../shared/combatRating.js'
 import { buildCampBlueprint } from '../shared/sceneBuilder.js'
@@ -113,6 +135,38 @@ export interface UEFleeAssessmentPayload {
   reason?: string
 }
 
+export interface UELevelUpOptionsPayload {
+  heroId: string
+  heroName: string
+  archetype: string
+  currentLevel: number
+  nextLevel: number
+  currentMaxHp: number
+  baseNextMaxHp: number
+  needsSubclass: boolean
+  currentSubclassId?: string
+  currentSubclassName?: string
+  subclasses: {
+    id: string
+    name: string
+    tagline: string
+    passiveName: string
+    passiveDesc: string
+    nextUnlockTitle?: string
+    nextUnlockDesc?: string
+    nextUnlockAbilityId?: string
+  }[]
+  feats: {
+    id: string
+    name: string
+    effectSummary: string
+    description: string
+  }[]
+  classUnlockTitle?: string
+  classUnlockDesc?: string
+  classUnlockAbilityId?: string
+}
+
 export interface UEEngineResponse {
   ok: boolean
   state: GameState
@@ -129,6 +183,7 @@ export interface UEEngineResponse {
   combatAlert?: string
   xpGained?: number
   levelUpReadyIds?: string[]
+  levelUpOptions?: UELevelUpOptionsPayload
   fleeAssessment?: UEFleeAssessmentPayload
   needsDmFollowUp?: boolean
   dmFollowUpPrompt?: string
@@ -1770,6 +1825,7 @@ export interface UEActionPayload {
   exitId?: string
   label?: string
   leadsTo?: string
+  group?: string
 }
 
 function returnPartyFromCamp(state: GameState, events: EventSink): string {
@@ -1805,6 +1861,7 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
   let needsDmFollowUp = false
   let dmFollowUpPrompt = ''
   let fleeAssessment: UEFleeAssessmentPayload | undefined
+  let levelUpOptions: UELevelUpOptionsPayload | undefined
 
   if (action === 'move') {
     const actor = currentActor(state, payload.actorId)
@@ -2181,35 +2238,160 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
       needsDmFollowUp = true
       dmFollowUpPrompt = `[Action: Context: "${payload.actionTemplate || label}". ${actor.name} rolled ${roll.total} on ${label} (d20: ${roll.dice[0] ?? roll.total} ${signed(roll.modifier)}, DC ${roll.dc} -> ${roll.success ? 'SUCCESS' : 'FAILURE'}). Narrate the outcome${roll.success ? ' and award_xp if earned' : ''}.]`
     }
+  } else if (action === 'get_level_up_options') {
+    const heroId = payload.actorId || state.leaderId
+    const hero = (heroId && state.entities[heroId]) || currentActor(state, payload.actorId)
+    if (hero && hero.faction === 'party' && hero.archetype) {
+      const nextLevel = hero.level + 1
+      const arch = ARCHETYPES[hero.archetype]
+      const availableSubclasses = arch ? getSubclassesForArchetype(arch.id) : []
+      const needsSubclass = availableSubclasses.length > 0 && !hero.subclass
+      const availableFeats = getAvailableFeats(hero)
+      const classUnlock = arch ? CLASS_LEVEL_UNLOCKS[arch.id]?.[nextLevel] : undefined
+      const baseNextMaxHp = arch ? maxHpFor({ ...arch, attributes: hero.attributes }, nextLevel) : hero.maxHp + 6
+
+      levelUpOptions = {
+        heroId: hero.id,
+        heroName: hero.name,
+        archetype: arch?.name || hero.archetype,
+        currentLevel: hero.level,
+        nextLevel,
+        currentMaxHp: hero.maxHp,
+        baseNextMaxHp,
+        needsSubclass,
+        currentSubclassId: hero.subclass,
+        currentSubclassName: hero.subclassName,
+        subclasses: availableSubclasses.map((sc) => {
+          const nextUn = sc.unlocksByLevel[nextLevel]
+          return {
+            id: sc.id,
+            name: sc.name,
+            tagline: sc.tagline,
+            passiveName: sc.passiveName,
+            passiveDesc: sc.passiveDesc,
+            nextUnlockTitle: nextUn?.title,
+            nextUnlockDesc: nextUn?.description,
+            nextUnlockAbilityId: nextUn?.abilityId,
+          }
+        }),
+        feats: availableFeats.map((f) => ({
+          id: f.id,
+          name: f.name,
+          effectSummary: f.effectSummary,
+          description: f.description,
+        })),
+        classUnlockTitle: classUnlock?.title,
+        classUnlockDesc: classUnlock?.description,
+        classUnlockAbilityId: classUnlock?.abilityId,
+      }
+      addSfx(events, 'SFX_UiClick')
+    } else {
+      pushSystemLog(state, events, 'No eligible party hero found to inspect level-up options.')
+    }
   } else if (action === 'level_up') {
     const heroId = payload.actorId || state.leaderId
-    if (heroId && state.entities[heroId]) {
-      const res = applyLevelUp(state, heroId, payload.choices || {})
-      if (res.success) {
-        addSfx(events, 'SFX_DiceSuccess')
-        const h = state.entities[heroId]
-        events.floatingTexts.push({ x: h.x, z: h.z, text: `LEVEL ${res.newLevel}!`, color: '#fbbf24' })
-        pushSystemLog(state, events, `${h.name} reached Level ${res.newLevel}!`)
+    const hero = heroId ? state.entities[heroId] : undefined
+    if (hero) {
+      if (!canEntityLevelUp(hero)) {
+        const needed = XP_THRESHOLDS[hero.level] ?? hero.level * 100
+        pushSystemLog(state, events, `${hero.name} needs ${needed} XP to reach Level ${hero.level + 1}.`)
       } else {
-        pushSystemLog(state, events, `${state.entities[heroId].name} does not yet have enough XP to level up.`)
+        const res = applyLevelUp(state, heroId, payload.choices || {})
+        if (res.success) {
+          addSfx(events, 'SFX_LevelUp')
+          addSfx(events, 'SFX_DiceSuccess')
+          const h = state.entities[heroId]
+          events.floatingTexts.push({ x: h.x, z: h.z, text: `LEVEL ${res.newLevel}!`, color: '#fbbf24' })
+          const extras: string[] = []
+          if (res.subclassName) extras.push(`Subclass: ${res.subclassName}`)
+          if (res.featName) extras.push(`Feat: ${res.featName}`)
+          if (res.abilityName) extras.push(`Unlocked: ${res.abilityName}`)
+          pushSystemLog(
+            state,
+            events,
+            `${h.name} reached Level ${res.newLevel}! (Max HP: ${res.newMaxHp}${extras.length ? ' · ' + extras.join(' · ') : ''})`
+          )
+        } else {
+          pushSystemLog(state, events, `${hero.name} could not complete level up.`)
+        }
       }
     }
   } else if (action === 'equip' && payload.itemName) {
-    const hero = currentActor(state, payload.actorId)
+    const hero = (payload.actorId && state.entities[payload.actorId]) || currentActor(state, payload.actorId)
     const invItem = state.inventory.find((i) => i.name.toLowerCase() === payload.itemName!.toLowerCase())
     if (hero && invItem) {
-      const eqRes = equipItemToEntity(hero, invItem, payload.slot as any, state.inventory)
-      state.entities[hero.id] = eqRes.updatedEntity
-      state.inventory = eqRes.updatedInventory
-      pushSystemLog(state, events, `${hero.name} equipped ${invItem.name}.`)
+      if (!isItemEquipable(invItem)) {
+        pushSystemLog(state, events, `${invItem.name} cannot be equipped in a gear slot.`)
+      } else {
+        const targetSlot = (payload.slot as any) || inferItemSlot(invItem)
+        const eqRes = equipItemToEntity(hero, invItem, targetSlot, state.inventory)
+        state.entities[hero.id] = eqRes.updatedEntity
+        state.inventory = eqRes.updatedInventory
+        addSfx(events, 'SFX_UiClick')
+        events.floatingTexts.push({ x: hero.x, z: hero.z, text: `+EQUIP ${invItem.name}`, color: '#fbbf24' })
+        const swapNote = eqRes.unequippedItem ? ` (returned ${eqRes.unequippedItem.name} to pack)` : ''
+        pushSystemLog(state, events, `${hero.name} equipped ${invItem.name} in ${targetSlot}${swapNote}.`)
+      }
+    } else if (hero) {
+      pushSystemLog(state, events, `Could not find ${payload.itemName} in party inventory.`)
     }
   } else if (action === 'unequip' && payload.slot) {
-    const hero = currentActor(state, payload.actorId)
+    const hero = (payload.actorId && state.entities[payload.actorId]) || currentActor(state, payload.actorId)
     if (hero) {
       const eqRes = unequipItemFromEntity(hero, payload.slot as any, state.inventory)
       state.entities[hero.id] = eqRes.updatedEntity
       state.inventory = eqRes.updatedInventory
-      pushSystemLog(state, events, `${hero.name} unequipped ${payload.slot}.`)
+      addSfx(events, 'SFX_UiClick')
+      if (eqRes.unequippedItem) {
+        pushSystemLog(state, events, `${hero.name} unequipped ${eqRes.unequippedItem.name} from ${payload.slot}.`)
+      } else {
+        pushSystemLog(state, events, `${hero.name} has nothing equipped in ${payload.slot}.`)
+      }
+    }
+  } else if (action === 'swap_camp_companion') {
+    if (!state.scene?.isCamp) {
+      addSfx(events, 'SFX_DiceFail')
+      pushSystemLog(state, events, 'Return to Camp Sanctuary to swap party companions.')
+    } else {
+      const res = swapPartyAndCampMember(state, payload.memberId || '', payload.campId || '')
+      addSfx(events, res.success ? 'SFX_UiClick' : 'SFX_DiceFail')
+      pushSystemLog(state, events, res.message)
+    }
+  } else if (action === 'send_to_camp') {
+    if (!state.scene?.isCamp) {
+      addSfx(events, 'SFX_DiceFail')
+      pushSystemLog(state, events, 'Return to Camp Sanctuary to send companions back to camp.')
+    } else {
+      const res = sendActiveMemberToCamp(state, payload.memberId || '')
+      addSfx(events, res.success ? 'SFX_UiClick' : 'SFX_DiceFail')
+      pushSystemLog(state, events, res.message)
+      if (res.success && payload.memberId === state.leaderId) {
+        events.selectedEntityId = state.partyIds[0]
+      }
+    }
+  } else if (action === 'bring_to_party') {
+    if (!state.scene?.isCamp) {
+      addSfx(events, 'SFX_DiceFail')
+      pushSystemLog(state, events, 'Return to Camp Sanctuary to bring companions into the active party.')
+    } else {
+      const res = bringCampCompanionToActive(state, payload.campId || payload.memberId || '')
+      addSfx(events, res.success ? 'SFX_UiClick' : 'SFX_DiceFail')
+      pushSystemLog(state, events, res.message)
+    }
+  } else if (action === 'dismiss_companion') {
+    const res = dismissCompanion(state, payload.memberId || payload.campId || '')
+    addSfx(events, res.success ? 'SFX_UiClick' : 'SFX_DiceFail')
+    pushSystemLog(state, events, res.message)
+  } else if (action === 'set_party_group') {
+    if (payload.group === 'toggle_all') {
+      const nowGrouped = togglePartyGroupAll(state)
+      addSfx(events, 'SFX_UiClick')
+      pushSystemLog(state, events, nowGrouped ? 'All active companions linked into Group 1.' : 'All active companions set to Solo movement.')
+    } else if (payload.memberId && state.entities[payload.memberId]) {
+      const grp = payload.group || getPartyMemberGroup(state, payload.memberId) || 'group1'
+      setPartyMemberGroup(state, payload.memberId, grp)
+      addSfx(events, 'SFX_UiClick')
+      pushSystemLog(state, events, `${state.entities[payload.memberId].name} assigned to ${grp === 'solo' ? 'Solo' : grp === 'group2' ? 'Group 2' : 'Group 1'}.`)
     }
   }
 
@@ -2232,6 +2414,7 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
     combatAlert: events.combatAlert,
     xpGained: events.xpGained > 0 ? events.xpGained : undefined,
     levelUpReadyIds,
+    levelUpOptions,
     fleeAssessment,
     needsDmFollowUp,
     dmFollowUpPrompt: dmFollowUpPrompt || undefined,
