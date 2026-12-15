@@ -26,6 +26,8 @@ struct FIWEntityAnimState
 	TWeakObjectPtr<USceneComponent> VisualComp;
 	TWeakObjectPtr<UIWCharacterAnimInstance> AnimInstance;
 	TWeakObjectPtr<UTextRenderComponent> LabelComp;
+	float MeshForwardYawOffset = 0.0f;
+	float HeightScale = 1.0f;
 	bool bHasSkeletalAnim = false;
 	bool bIsLegacyHumanoid = false;
 	FVector BaseLocation = FVector::ZeroVector;
@@ -37,6 +39,24 @@ struct FIWEntityAnimState
 	FString ActionType;
 	float ActionTimeRemaining = 0.0f;
 	float ActionDuration = 0.48f;
+};
+
+USTRUCT()
+struct FIWEntityLocomotion
+{
+	GENERATED_BODY()
+
+	TArray<FVector> PathPoints;
+	TArray<float> CumulativeDist;
+	float TotalDistance = 0.0f;
+	float TraveledDistance = 0.0f;
+	float CurrentSpeed = 0.0f;
+	float TargetCruiseSpeed = 240.0f;
+	float Acceleration = 820.0f;
+	float Deceleration = 940.0f;
+	float CurrentYawDeg = 0.0f;
+	float SmoothedYawRate = 0.0f;
+	FIntPoint FinalDestCell = FIntPoint(-1, -1);
 };
 
 USTRUCT()
@@ -194,6 +214,10 @@ public:
 
 	void RunAnimationUprightAudit(int32& OutTotalChecked, int32& OutUprightCount, float& OutMaxAttachmentDimCm) const;
 
+	bool GetEntityWorldLocation(const FString& EntityId, FVector& OutLocation) const;
+	bool GetEntityLocomotionSample(const FString& EntityId, float& OutSpeed, float& OutForwardYawErrDeg, bool& bOutIsMoving) const;
+	void TriggerTestPathWalk(const FString& EntityId, const TArray<FIWGridPoint>& PathCells);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -205,8 +229,7 @@ private:
 	TArray<AActor*> SpawnedActors;
 
 	TMap<FString, USceneComponent*> EntityRoots;
-	TMap<FString, FVector> EntityMoveTargets;
-	TMap<FString, TArray<FVector>> EntityMoveWaypoints;
+	TMap<FString, FIWEntityLocomotion> ActiveLocomotions;
 	TMap<FString, FIWEntityAnimState> EntityAnimStates;
 	TMap<USkeleton*, TMap<FName, UAnimSequence*>> SkeletonClipCache;
 	TArray<FIWFlickerLight> FlickerLights;
@@ -217,6 +240,7 @@ private:
 	TArray<FIWEntity> CachedEntities;
 	FString ActiveSelectedHeroId;
 	float AnimClock = 0.0f;
+	float LastFootstepSfxClock = -10.0f;
 
 	UFUNCTION()
 	void HandleSceneBlueprintLoaded(const FIWSceneBlueprint& Blueprint);
@@ -242,6 +266,8 @@ private:
 	UFUNCTION()
 	void HandleEntityPathMoved(const FString& EntityId, const TArray<FIWGridPoint>& PathCells);
 
+	void StartSmoothPathLocomotion(const FString& EntityId, const TArray<FVector>& RawPoints, const FIntPoint& FinalCell);
+	static FVector SamplePathAtDistance(const FIWEntityLocomotion& Loco, float Dist, FVector& OutTangent);
 	void EnsureOverlayMaterials();
 
 	void HideStaticShowcaseActors();

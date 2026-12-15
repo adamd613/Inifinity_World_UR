@@ -25,7 +25,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 try:
     import bpy  # type: ignore  # noqa: F401
-    from mathutils import Euler, Vector  # type: ignore
+    from mathutils import Euler, Matrix, Quaternion, Vector  # type: ignore
 except ImportError:
     import subprocess
 
@@ -51,6 +51,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
 ASSETS_ROOT = os.path.join(REPO_ROOT, "unreal_project", "InfinityWorldUE", "Content", "InfinityWorld", "Assets")
 BACKUP_ROOT = os.path.join(SCRIPT_DIR, "raw_fbx_backup")
+QUATERNIUS_GLTF_PATH = os.path.join(SCRIPT_DIR, "mocap_library", "AnimationLibrary_Godot_Standard.gltf")
 
 ASSET_ARCHETYPES: Dict[str, str] = {
     "brannoc_ironvow": "humanoid",
@@ -542,8 +543,259 @@ def author_nla_clip(
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake_humanoid_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
-    # Subtle breathing and grounded stances (30 FPS)
+def _get_bone_forward_xy(arm_obj: bpy.types.Object, foot_name: str) -> Vector:
+    b = arm_obj.data.bones.get(foot_name)
+    if b:
+        v = b.tail_local - b.head_local
+        v.z = 0.0
+        if v.length > 1e-4:
+            return v.normalized()
+    return Vector((0.0, -1.0, 0.0))
+
+
+def _clear_action_tracks(arm_obj: bpy.types.Object) -> None:
+    if arm_obj.animation_data:
+        arm_obj.animation_data.use_nla = False
+        arm_obj.animation_data.action = None
+        while arm_obj.animation_data.nla_tracks:
+            arm_obj.animation_data.nla_tracks.remove(arm_obj.animation_data.nla_tracks[0])
+
+
+def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Dict[str, float]) -> None:
+    """Import CC0 Quaternius Universal Animation Library and retarget onto arm_obj using parent-relative world deltas."""
+    if not os.path.isfile(QUATERNIUS_GLTF_PATH):
+        raise FileNotFoundError(f"Quaternius GLTF not found at {QUATERNIUS_GLTF_PATH}")
+
+    existing_objs = set(bpy.data.objects)
+    existing_actions = set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=QUATERNIUS_GLTF_PATH)
+    imported_objs = [o for o in bpy.data.objects if o not in existing_objs]
+    src_arm = next((o for o in imported_objs if o.type == "ARMATURE"), None)
+    if not src_arm:
+        raise RuntimeError("Quaternius GLTF did not produce an Armature object")
+
+    # Apply any object transform on src_arm or inspect bone axes cleanly
+    bpy.context.view_layer.objects.active = src_arm
+    bpy.ops.object.mode_set(mode="POSE")
+    _reset_pose(src_arm)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Auto-align facing direction around Z so source Foot -> Toe matches target Foot -> Toe
+    src_fwd = _get_bone_forward_xy(src_arm, "DEF-foot.L")
+    tgt_fwd = _get_bone_forward_xy(arm_obj, "Foot_L")
+    dot_xy = src_fwd.dot(tgt_fwd)
+    M_align = Matrix.Rotation(math.pi, 3, "Z") if dot_xy < 0.0 else Matrix.Identity(3)
+
+    # Target bone -> (Source bone, Source parent bone corresponding to Target parent)
+    BONE_MAP: Dict[str, Tuple[str, Optional[str]]] = {
+        "Hips": ("DEF-hips", None),
+        "Spine": ("DEF-spine.001", "DEF-hips"),
+        "Spine_Upper": ("DEF-spine.003", "DEF-spine.001"),
+        "Neck": ("DEF-neck", "DEF-spine.003"),
+        "Head": ("DEF-head", "DEF-neck"),
+        "Shoulder_L": ("DEF-shoulder.L", "DEF-spine.003"),
+        "UpperArm_L": ("DEF-upper_arm.L", "DEF-shoulder.L"),
+        "Forearm_L": ("DEF-forearm.L", "DEF-upper_arm.L"),
+        "Hand_L": ("DEF-hand.L", "DEF-forearm.L"),
+        "Shoulder_R": ("DEF-shoulder.R", "DEF-spine.003"),
+        "UpperArm_R": ("DEF-upper_arm.R", "DEF-shoulder.R"),
+        "Forearm_R": ("DEF-forearm.R", "DEF-upper_arm.R"),
+        "Hand_R": ("DEF-hand.R", "DEF-forearm.R"),
+        "Thigh_L": ("DEF-thigh.L", "DEF-hips"),
+        "Shin_L": ("DEF-shin.L", "DEF-thigh.L"),
+        "Foot_L": ("DEF-foot.L", "DEF-shin.L"),
+        "Toe_L": ("DEF-toe.L", "DEF-foot.L"),
+        "Thigh_R": ("DEF-thigh.R", "DEF-hips"),
+        "Shin_R": ("DEF-shin.R", "DEF-thigh.R"),
+        "Foot_R": ("DEF-foot.R", "DEF-shin.R"),
+        "Toe_R": ("DEF-toe.R", "DEF-foot.R"),
+    }
+
+    R_src_rest: Dict[str, Matrix] = {}
+    for _, (sb, sp) in BONE_MAP.items():
+        if sb in src_arm.data.bones:
+            R_src_rest[sb] = M_align @ src_arm.data.bones[sb].matrix_local.to_3x3()
+        if sp and sp in src_arm.data.bones and sp not in R_src_rest:
+            R_src_rest[sp] = M_align @ src_arm.data.bones[sp].matrix_local.to_3x3()
+
+    R_tgt_rest: Dict[str, Matrix] = {}
+    for tb in BONE_MAP.keys():
+        if tb in arm_obj.data.bones:
+            R_tgt_rest[tb] = arm_obj.data.bones[tb].matrix_local.to_3x3()
+
+    src_hips_rest_head = src_arm.data.bones["DEF-hips"].head_local.copy()
+    pelvis_scale = clamp(meta.get("pelvis_z", 0.90) / max(0.30, src_hips_rest_head.z), 0.55, 1.35)
+
+    CLIP_SPECS: List[Tuple[str, str, float, float]] = [
+        # (target_suffix, src_action_name, base_weight, arm_weight)
+        ("idle", "Idle_Loop", 1.0, 0.75),
+        ("idle_combat", "Sword_Idle", 1.0, 0.70),
+        ("idle_glance", "Idle_Talking_Loop", 0.55, 0.45),
+        ("walk", "Walk_Loop", 1.0, 0.65),
+        ("run", "Jog_Fwd_Loop", 1.0, 0.70),
+        ("attack_melee", "Sword_Attack", 1.0, 0.85),
+        ("cast_spell", "Spell_Simple_Shoot", 1.0, 0.85),
+        ("interact", "Interact", 1.0, 0.80),
+        ("hit_flinch", "Hit_Chest", 0.85, 0.85),
+    ]
+
+    arm_bones = {
+        "Shoulder_L", "UpperArm_L", "Forearm_L", "Hand_L",
+        "Shoulder_R", "UpperArm_R", "Forearm_R", "Hand_R",
+    }
+
+    ad_src = src_arm.animation_data or src_arm.animation_data_create()
+    ad_tgt = arm_obj.animation_data or arm_obj.animation_data_create()
+    ad_tgt.use_nla = False
+    bpy.context.scene.render.fps = 30
+
+    retargeted_actions: List[Tuple[str, bpy.types.Action]] = []
+
+    for suffix, src_act_name, base_w, arm_w in CLIP_SPECS:
+        src_act = bpy.data.actions.get(src_act_name)
+        if not src_act or src_act in existing_actions:
+            raise RuntimeError(f"Missing Quaternius action '{src_act_name}'")
+
+        f_start = int(round(src_act.frame_range[0]))
+        f_end = int(round(src_act.frame_range[1]))
+        if f_end <= f_start:
+            f_end = f_start + 30
+
+        ad_src.use_nla = False
+        ad_src.action = src_act
+
+        sampled_rots: List[Tuple[int, Dict[str, Quaternion]]] = []
+        raw_hips_disps: List[Vector] = []
+
+        for f in range(f_start, f_end + 1):
+            bpy.context.scene.frame_set(f)
+            bpy.context.view_layer.update()
+
+            frame_quats: Dict[str, Quaternion] = {}
+            for tb, (sb, sp) in BONE_MAP.items():
+                src_pb = src_arm.pose.bones.get(sb)
+                if not src_pb or tb not in R_tgt_rest or sb not in R_src_rest:
+                    continue
+
+                if sp is None:
+                    R_joint_world = (M_align @ src_pb.matrix.to_3x3()) @ R_src_rest[sb].transposed()
+                else:
+                    src_parent_pb = src_arm.pose.bones.get(sp)
+                    if not src_parent_pb or sp not in R_src_rest:
+                        continue
+                    R_p_rest = R_src_rest[sp]
+                    R_p_pose = M_align @ src_parent_pb.matrix.to_3x3()
+                    D_rest = R_p_rest.transposed() @ R_src_rest[sb]
+                    D_pose = R_p_pose.transposed() @ (M_align @ src_pb.matrix.to_3x3())
+                    R_joint_world = R_p_rest @ (D_pose @ D_rest.transposed()) @ R_p_rest.transposed()
+
+                Q_tgt_local = (R_tgt_rest[tb].transposed() @ R_joint_world @ R_tgt_rest[tb]).to_quaternion()
+                if Q_tgt_local.w < 0.0:
+                    Q_tgt_local.negate()
+                w = arm_w if tb in arm_bones else base_w
+                Q_final = Quaternion((1.0, 0.0, 0.0, 0.0)).slerp(Q_tgt_local, clamp(w, 0.0, 1.0))
+                frame_quats[tb] = Q_final
+
+            sampled_rots.append((f - f_start + 1, frame_quats))
+            src_hips_pb = src_arm.pose.bones.get("DEF-hips")
+            if src_hips_pb:
+                disp_world = M_align @ (src_hips_pb.matrix.translation - src_hips_rest_head)
+                raw_hips_disps.append(disp_world)
+            else:
+                raw_hips_disps.append(Vector((0.0, 0.0, 0.0)))
+
+        # Center Hips displacement around zero XY and strip forward/back Y drift so walk stays strictly in-place
+        mean_x = sum(v.x for v in raw_hips_disps) / max(1, len(raw_hips_disps))
+        mean_y = sum(v.y for v in raw_hips_disps) / max(1, len(raw_hips_disps))
+        hips_R_inv = R_tgt_rest["Hips"].transposed()
+
+        tgt_act = bpy.data.actions.new(f"{asset_id}_{suffix}")
+        tgt_act.use_fake_user = True
+        ad_tgt.action = tgt_act
+
+        bpy.context.view_layer.objects.active = arm_obj
+        bpy.ops.object.mode_set(mode="POSE")
+        for idx, (frame_out, frame_quats) in enumerate(sampled_rots):
+            _reset_pose(arm_obj)
+            for tb, q in frame_quats.items():
+                pb = arm_obj.pose.bones.get(tb)
+                if pb:
+                    pb.rotation_mode = "QUATERNION"
+                    pb.rotation_quaternion = q
+                    pb.keyframe_insert("rotation_quaternion", frame=frame_out)
+                    pb.keyframe_insert("location", frame=frame_out)
+
+            # In-place Hips pelvic sway & vertical stride bob
+            raw_d = raw_hips_disps[idx]
+            world_d = Vector((
+                (raw_d.x - mean_x) * 0.85 * pelvis_scale,
+                0.0,
+                raw_d.z * 0.95 * pelvis_scale,
+            ))
+            pb_hips = arm_obj.pose.bones.get("Hips")
+            if pb_hips:
+                pb_hips.location = hips_R_inv @ world_d
+                pb_hips.keyframe_insert("location", frame=frame_out)
+
+            # Keep Root strictly upright & zeroed on every non-downed frame
+            pb_root = arm_obj.pose.bones.get("Root")
+            if pb_root:
+                pb_root.rotation_mode = "QUATERNION"
+                pb_root.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+                pb_root.location = Vector((0.0, 0.0, 0.0))
+                pb_root.keyframe_insert("rotation_quaternion", frame=frame_out)
+                pb_root.keyframe_insert("location", frame=frame_out)
+
+        bpy.ops.object.mode_set(mode="OBJECT")
+        retargeted_actions.append((suffix, tgt_act))
+
+    # Remove imported Quaternius objects and source actions cleanly before procedural extras & export
+    ad_src.action = None
+    _clear_action_tracks(arm_obj)
+    for o in imported_objs:
+        if o and o.name in bpy.data.objects:
+            bpy.data.objects.remove(o, do_unlink=True)
+    for act in list(bpy.data.actions):
+        if act not in existing_actions and not any(act == a for _, a in retargeted_actions):
+            bpy.data.actions.remove(act, do_unlink=True)
+
+    # Sanity check retargeted upright posture & walk stride angle
+    h = max(0.25, meta.get("height", 1.8))
+    for suffix, act in retargeted_actions:
+        if suffix not in ("idle", "idle_combat", "walk", "run"):
+            continue
+        ad_tgt.action = act
+        f0 = int(round(act.frame_range[0]))
+        f1 = int(round(act.frame_range[1]))
+        step = max(1, (f1 - f0) // 8)
+        min_head_dz = 999.0
+        thigh_xs: List[float] = []
+        for f in range(f0, f1 + 1, step):
+            bpy.context.scene.frame_set(f)
+            bpy.context.view_layer.update()
+            pb_root = arm_obj.pose.bones.get("Root")
+            pb_head = arm_obj.pose.bones.get("Head")
+            pb_thigh = arm_obj.pose.bones.get("Thigh_L")
+            if pb_root and pb_head:
+                min_head_dz = min(min_head_dz, pb_head.tail.z - pb_root.head.z)
+            if pb_thigh:
+                thigh_xs.append(math.degrees(pb_thigh.rotation_quaternion.to_euler().x))
+        stride_deg = (max(thigh_xs) - min(thigh_xs)) if thigh_xs else 0.0
+        if min_head_dz <= 0.55 * h:
+            raise RuntimeError(f"Upright check failed on {asset_id}_{suffix}: min_head_dz={min_head_dz:.3f}m vs H={h:.3f}m")
+        if suffix == "walk":
+            if stride_deg < 12.0:
+                raise RuntimeError(f"Walk stride too small on {asset_id}_walk: {stride_deg:.1f} deg")
+            print(f"[Retarget OK] {asset_id}: head_dz={min_head_dz:.2f}m/{h:.2f}m walk_stride={stride_deg:.1f}deg")
+
+    ad_tgt.action = None
+    bpy.context.scene.frame_set(1)
+
+
+def bake_humanoid_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Optional[Dict[str, float]] = None) -> None:
+    retarget_quaternius_clips(arm_obj, asset_id, meta or {"pelvis_z": 0.90, "height": 1.80})
+
+    # Procedural companion clips still needed by UE5 AnimInstance (idle_shift, shoot_bow, downed)
     idle_rest = {
         "Hips": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
         "Spine": ((1.2, 0.0, 0.0), None),
@@ -556,35 +808,6 @@ def bake_humanoid_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
         "UpperArm_R": ((-6.0, 0.0, -3.0), None),
         "Forearm_R": ((-12.0, 0.0, 0.0), None),
     }
-    idle_inhale = {
-        "Hips": ((0.5, 0.0, 0.5), (0.0, 0.0, -0.004)),
-        "Spine": ((2.6, 0.0, 0.4), None),
-        "Spine_Upper": ((3.6, 0.0, -0.6), None),
-        "Head": ((-2.2, 0.0, -0.8), None),
-        "Shoulder_L": ((0.0, -1.8, -1.0), None),
-        "Shoulder_R": ((0.0, 1.8, 1.0), None),
-        "UpperArm_L": ((-6.5, 0.0, 4.2), None),
-        "Forearm_L": ((-12.5, 0.0, 0.0), None),
-        "UpperArm_R": ((-7.5, 0.0, -4.2), None),
-        "Forearm_R": ((-14.5, 0.0, 0.0), None),
-    }
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_idle",
-        [(1, idle_rest), (52, idle_inhale), (74, idle_inhale), (120, idle_rest)],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_idle_glance",
-        [
-            (1, idle_rest),
-            (28, {**idle_rest, "Spine_Upper": ((1.8, 0.0, 4.0), None), "Neck": ((0.0, 0.0, 4.0), None), "Head": ((-2.0, -1.5, 11.0), None)}),
-            (58, {**idle_rest, "Spine_Upper": ((1.8, 0.0, 3.5), None), "Neck": ((0.0, 0.0, 3.0), None), "Head": ((-1.5, -1.0, 9.0), None)}),
-            (92, {**idle_rest, "Spine_Upper": ((1.4, 0.0, -2.5), None), "Head": ((-0.5, 1.0, -6.5), None)}),
-            (120, idle_rest),
-        ],
-    )
 
     author_nla_clip(
         arm_obj,
@@ -597,53 +820,6 @@ def bake_humanoid_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
         ],
     )
 
-    # Bipedal walk cycle (32 frames @ 30 FPS)
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_walk",
-        [
-            (1, {"Hips": ((3.0, 2.5, 3.5), (0.0, 0.0, -0.012)), "Spine": ((4.0, 0.0, -3.5), None), "Spine_Upper": ((3.0, 0.0, -4.0), None), "Head": ((-2.0, 0.0, 2.0), None), "Thigh_L": ((-28.0, 0.0, 0.0), None), "Shin_L": ((16.0, 0.0, 0.0), None), "Foot_L": ((12.0, 0.0, 0.0), None), "Thigh_R": ((22.0, 0.0, 0.0), None), "Shin_R": ((18.0, 0.0, 0.0), None), "Foot_R": ((-16.0, 0.0, 0.0), None), "UpperArm_R": ((-22.0, 0.0, -4.0), None), "Forearm_R": ((-22.0, 0.0, 0.0), None), "UpperArm_L": ((16.0, 0.0, 4.0), None), "Forearm_L": ((-14.0, 0.0, 0.0), None)}),
-            (9, {"Hips": ((2.0, 0.0, 0.0), (0.0, 0.0, 0.022)), "Spine": ((4.5, 0.0, 0.0), None), "Spine_Upper": ((3.0, 0.0, 0.0), None), "Head": ((-2.5, 0.0, 0.0), None), "Thigh_L": ((0.0, 0.0, 0.0), None), "Shin_L": ((6.0, 0.0, 0.0), None), "Foot_L": ((-2.0, 0.0, 0.0), None), "Thigh_R": ((-12.0, 0.0, 0.0), None), "Shin_R": ((42.0, 0.0, 0.0), None), "Foot_R": ((-10.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -4.0), None), "Forearm_R": ((-16.0, 0.0, 0.0), None), "UpperArm_L": ((0.0, 0.0, 4.0), None), "Forearm_L": ((-16.0, 0.0, 0.0), None)}),
-            (17, {"Hips": ((3.0, -2.5, -3.5), (0.0, 0.0, -0.012)), "Spine": ((4.0, 0.0, 3.5), None), "Spine_Upper": ((3.0, 0.0, 4.0), None), "Head": ((-2.0, 0.0, -2.0), None), "Thigh_L": ((22.0, 0.0, 0.0), None), "Shin_L": ((18.0, 0.0, 0.0), None), "Foot_L": ((-16.0, 0.0, 0.0), None), "Thigh_R": ((-28.0, 0.0, 0.0), None), "Shin_R": ((16.0, 0.0, 0.0), None), "Foot_R": ((12.0, 0.0, 0.0), None), "UpperArm_R": ((16.0, 0.0, -4.0), None), "Forearm_R": ((-14.0, 0.0, 0.0), None), "UpperArm_L": ((-22.0, 0.0, 4.0), None), "Forearm_L": ((-22.0, 0.0, 0.0), None)}),
-            (25, {"Hips": ((2.0, 0.0, 0.0), (0.0, 0.0, 0.022)), "Spine": ((4.5, 0.0, 0.0), None), "Spine_Upper": ((3.0, 0.0, 0.0), None), "Head": ((-2.5, 0.0, 0.0), None), "Thigh_L": ((-12.0, 0.0, 0.0), None), "Shin_L": ((42.0, 0.0, 0.0), None), "Foot_L": ((-10.0, 0.0, 0.0), None), "Thigh_R": ((0.0, 0.0, 0.0), None), "Shin_R": ((6.0, 0.0, 0.0), None), "Foot_R": ((-2.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -4.0), None), "Forearm_R": ((-16.0, 0.0, 0.0), None), "UpperArm_L": ((0.0, 0.0, 4.0), None), "Forearm_L": ((-16.0, 0.0, 0.0), None)}),
-            (33, {"Hips": ((3.0, 2.5, 3.5), (0.0, 0.0, -0.012)), "Spine": ((4.0, 0.0, -3.5), None), "Spine_Upper": ((3.0, 0.0, -4.0), None), "Head": ((-2.0, 0.0, 2.0), None), "Thigh_L": ((-28.0, 0.0, 0.0), None), "Shin_L": ((16.0, 0.0, 0.0), None), "Foot_L": ((12.0, 0.0, 0.0), None), "Thigh_R": ((22.0, 0.0, 0.0), None), "Shin_R": ((18.0, 0.0, 0.0), None), "Foot_R": ((-16.0, 0.0, 0.0), None), "UpperArm_R": ((-22.0, 0.0, -4.0), None), "Forearm_R": ((-22.0, 0.0, 0.0), None), "UpperArm_L": ((16.0, 0.0, 4.0), None), "Forearm_L": ((-14.0, 0.0, 0.0), None)}),
-        ],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_run",
-        [
-            (1, {"Hips": ((8.0, 3.0, 6.0), (0.0, 0.0, -0.028)), "Spine": ((10.0, 0.0, -6.0), None), "Spine_Upper": ((6.0, 0.0, -6.0), None), "Head": ((-8.0, 0.0, 4.0), None), "Thigh_L": ((-44.0, 0.0, 0.0), None), "Shin_L": ((26.0, 0.0, 0.0), None), "Thigh_R": ((36.0, 0.0, 0.0), None), "Shin_R": ((32.0, 0.0, 0.0), None), "UpperArm_R": ((-42.0, 0.0, -6.0), None), "Forearm_R": ((-52.0, 0.0, 0.0), None), "UpperArm_L": ((34.0, 0.0, 6.0), None), "Forearm_L": ((-42.0, 0.0, 0.0), None)}),
-            (7, {"Hips": ((6.0, 0.0, 0.0), (0.0, 0.0, 0.045)), "Spine": ((11.0, 0.0, 0.0), None), "Thigh_L": ((-6.0, 0.0, 0.0), None), "Shin_L": ((12.0, 0.0, 0.0), None), "Thigh_R": ((-22.0, 0.0, 0.0), None), "Shin_R": ((64.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -6.0), None), "UpperArm_L": ((0.0, 0.0, 6.0), None)}),
-            (13, {"Hips": ((8.0, -3.0, -6.0), (0.0, 0.0, -0.028)), "Spine": ((10.0, 0.0, 6.0), None), "Spine_Upper": ((6.0, 0.0, 6.0), None), "Head": ((-8.0, 0.0, -4.0), None), "Thigh_L": ((36.0, 0.0, 0.0), None), "Shin_L": ((32.0, 0.0, 0.0), None), "Thigh_R": ((-44.0, 0.0, 0.0), None), "Shin_R": ((26.0, 0.0, 0.0), None), "UpperArm_R": ((34.0, 0.0, -6.0), None), "Forearm_R": ((-42.0, 0.0, 0.0), None), "UpperArm_L": ((-42.0, 0.0, 6.0), None), "Forearm_L": ((-52.0, 0.0, 0.0), None)}),
-            (19, {"Hips": ((6.0, 0.0, 0.0), (0.0, 0.0, 0.045)), "Spine": ((11.0, 0.0, 0.0), None), "Thigh_L": ((-22.0, 0.0, 0.0), None), "Shin_L": ((64.0, 0.0, 0.0), None), "Thigh_R": ((-6.0, 0.0, 0.0), None), "Shin_R": ((12.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -6.0), None), "UpperArm_L": ((0.0, 0.0, 6.0), None)}),
-            (25, {"Hips": ((8.0, 3.0, 6.0), (0.0, 0.0, -0.028)), "Spine": ((10.0, 0.0, -6.0), None), "Spine_Upper": ((6.0, 0.0, -6.0), None), "Head": ((-8.0, 0.0, 4.0), None), "Thigh_L": ((-44.0, 0.0, 0.0), None), "Shin_L": ((26.0, 0.0, 0.0), None), "Thigh_R": ((36.0, 0.0, 0.0), None), "Shin_R": ((32.0, 0.0, 0.0), None), "UpperArm_R": ((-42.0, 0.0, -6.0), None), "Forearm_R": ((-52.0, 0.0, 0.0), None), "UpperArm_L": ((34.0, 0.0, 6.0), None), "Forearm_L": ((-42.0, 0.0, 0.0), None)}),
-        ],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_attack_melee",
-        [
-            (1, idle_rest),
-            (9, {"Hips": ((-6.0, 0.0, -18.0), (0.0, 0.03, -0.025)), "Spine": ((-10.0, 0.0, -18.0), None), "Spine_Upper": ((-8.0, 0.0, -16.0), None), "Head": ((4.0, 0.0, 22.0), None), "Shoulder_R": ((0.0, 0.0, 12.0), None), "UpperArm_R": ((-112.0, 0.0, -24.0), None), "Forearm_R": ((-42.0, 0.0, 0.0), None), "UpperArm_L": ((-24.0, 0.0, 22.0), None), "Forearm_L": ((-32.0, 0.0, 0.0), None), "Thigh_R": ((14.0, 0.0, 0.0), None), "Shin_R": ((16.0, 0.0, 0.0), None)}),
-            (16, {"Hips": ((14.0, 0.0, 26.0), (0.0, -0.10, -0.05)), "Spine": ((22.0, 0.0, 24.0), None), "Spine_Upper": ((14.0, 0.0, 20.0), None), "Head": ((-14.0, 0.0, -26.0), None), "UpperArm_R": ((-36.0, -26.0, 22.0), None), "Forearm_R": ((-10.0, 0.0, 0.0), None), "UpperArm_L": ((22.0, 0.0, 24.0), None), "Thigh_L": ((-24.0, 0.0, 0.0), None), "Shin_L": ((28.0, 0.0, 0.0), None), "Thigh_R": ((20.0, 0.0, 0.0), None)}),
-            (32, idle_rest),
-        ],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_cast_spell",
-        [
-            (1, idle_rest),
-            (10, {"Hips": ((-4.0, 0.0, 0.0), (0.0, 0.02, -0.02)), "Spine": ((-12.0, 0.0, 0.0), None), "Spine_Upper": ((-10.0, 0.0, 0.0), None), "Head": ((-14.0, 0.0, 0.0), None), "UpperArm_R": ((-98.0, 0.0, -22.0), None), "Forearm_R": ((-38.0, 0.0, 0.0), None), "UpperArm_L": ((-98.0, 0.0, 22.0), None), "Forearm_L": ((-38.0, 0.0, 0.0), None)}),
-            (19, {"Hips": ((8.0, 0.0, 0.0), (0.0, -0.06, 0.025)), "Spine": ((18.0, 0.0, 0.0), None), "Spine_Upper": ((10.0, 0.0, 0.0), None), "Head": ((-10.0, 0.0, 0.0), None), "UpperArm_R": ((-72.0, 0.0, 10.0), None), "Forearm_R": ((-8.0, 0.0, 0.0), None), "UpperArm_L": ((-72.0, 0.0, -10.0), None), "Forearm_L": ((-8.0, 0.0, 0.0), None)}),
-            (36, idle_rest),
-        ],
-    )
-
     author_nla_clip(
         arm_obj,
         f"{asset_id}_shoot_bow",
@@ -652,26 +828,6 @@ def bake_humanoid_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
             (11, {"Hips": ((4.0, 0.0, 34.0), (0.0, 0.0, -0.02)), "Spine": ((6.0, 0.0, 18.0), None), "Head": ((0.0, 0.0, -44.0), None), "UpperArm_L": ((-84.0, 0.0, 10.0), None), "Forearm_L": ((-8.0, 0.0, 0.0), None), "UpperArm_R": ((-82.0, 0.0, -32.0), None), "Forearm_R": ((-82.0, 0.0, 0.0), None)}),
             (18, {"Hips": ((4.0, 0.0, 34.0), (0.0, 0.0, -0.02)), "Spine": ((4.0, 0.0, 18.0), None), "Head": ((0.0, 0.0, -44.0), None), "UpperArm_L": ((-86.0, 0.0, 10.0), None), "Forearm_L": ((-6.0, 0.0, 0.0), None), "UpperArm_R": ((-70.0, 0.0, -38.0), None), "Forearm_R": ((-50.0, 0.0, 0.0), None)}),
             (32, idle_rest),
-        ],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_interact",
-        [
-            (1, idle_rest),
-            (12, {"Hips": ((8.0, 0.0, 10.0), (0.0, -0.04, -0.03)), "Spine": ((18.0, 0.0, 8.0), None), "Spine_Upper": ((10.0, 0.0, 6.0), None), "Head": ((6.0, 0.0, -6.0), None), "UpperArm_R": ((-66.0, 0.0, -8.0), None), "Forearm_R": ((-18.0, 0.0, 0.0), None), "Thigh_L": ((-14.0, 0.0, 0.0), None), "Shin_L": ((18.0, 0.0, 0.0), None)}),
-            (28, idle_rest),
-        ],
-    )
-
-    author_nla_clip(
-        arm_obj,
-        f"{asset_id}_hit_flinch",
-        [
-            (1, idle_rest),
-            (6, {"Hips": ((-10.0, 0.0, 0.0), (0.0, 0.05, -0.02)), "Spine": ((-22.0, 0.0, 10.0), None), "Spine_Upper": ((-14.0, 0.0, 6.0), None), "Head": ((-22.0, 0.0, -10.0), None), "UpperArm_R": ((-30.0, 0.0, -28.0), None), "UpperArm_L": ((-28.0, 0.0, 28.0), None)}),
-            (20, idle_rest),
         ],
     )
 
@@ -722,9 +878,13 @@ def bake_dragon_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
         arm_obj,
         f"{asset_id}_walk",
         [
-            (1, {**rest, "Hips": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.02)), "Wing_L_01": ((0.0, -34.0, 0.0), None), "Wing_L_02": ((0.0, -24.0, 0.0), None), "Wing_R_01": ((0.0, 34.0, 0.0), None), "Wing_R_02": ((0.0, 24.0, 0.0), None), "Leg_FL": ((-20.0, 0.0, 0.0), None), "Leg_BR": ((-18.0, 0.0, 0.0), None), "Leg_FR": ((16.0, 0.0, 0.0), None), "Leg_BL": ((16.0, 0.0, 0.0), None)}),
-            (16, {**inhale, "Hips": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.14)), "Wing_L_01": ((0.0, 24.0, 0.0), None), "Wing_L_02": ((0.0, 20.0, 0.0), None), "Wing_R_01": ((0.0, -24.0, 0.0), None), "Wing_R_02": ((0.0, -20.0, 0.0), None), "Leg_FL": ((16.0, 0.0, 0.0), None), "Leg_BR": ((16.0, 0.0, 0.0), None), "Leg_FR": ((-20.0, 0.0, 0.0), None), "Leg_BL": ((-18.0, 0.0, 0.0), None)}),
-            (32, {**rest, "Hips": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.02)), "Wing_L_01": ((0.0, -34.0, 0.0), None), "Wing_L_02": ((0.0, -24.0, 0.0), None), "Wing_R_01": ((0.0, 34.0, 0.0), None), "Wing_R_02": ((0.0, 24.0, 0.0), None), "Leg_FL": ((-20.0, 0.0, 0.0), None), "Leg_BR": ((-18.0, 0.0, 0.0), None), "Leg_FR": ((16.0, 0.0, 0.0), None), "Leg_BL": ((16.0, 0.0, 0.0), None)}),
+            (1, {**rest, "Hips": ((2.0, 2.5, 2.5), (0.0, 0.0, 0.01)), "Wing_L_01": ((0.0, -30.0, 0.0), None), "Wing_L_02": ((0.0, -22.0, 0.0), None), "Wing_R_01": ((0.0, 30.0, 0.0), None), "Wing_R_02": ((0.0, 22.0, 0.0), None), "Leg_FL": ((-22.0, 0.0, 0.0), None), "Leg_BR": ((-18.0, 0.0, 0.0), None), "Leg_FR": ((16.0, 0.0, 0.0), None), "Leg_BL": ((16.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, -8.0), None)}),
+            (6, {**rest, "Hips": ((1.0, 0.0, 1.0), (0.0, 0.0, 0.08)), "Wing_L_01": ((0.0, -8.0, 0.0), None), "Wing_R_01": ((0.0, 8.0, 0.0), None), "Leg_FL": ((-8.0, 0.0, 0.0), None), "Leg_BR": ((-6.0, 0.0, 0.0), None), "Leg_FR": ((4.0, 0.0, 0.0), None), "Leg_BL": ((4.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, 0.0), None)}),
+            (11, {**inhale, "Hips": ((0.0, -2.5, -2.5), (0.0, 0.0, 0.14)), "Wing_L_01": ((0.0, 22.0, 0.0), None), "Wing_L_02": ((0.0, 18.0, 0.0), None), "Wing_R_01": ((0.0, -22.0, 0.0), None), "Wing_R_02": ((0.0, -18.0, 0.0), None), "Leg_FL": ((10.0, 0.0, 0.0), None), "Leg_BR": ((10.0, 0.0, 0.0), None), "Leg_FR": ((-16.0, 0.0, 0.0), None), "Leg_BL": ((-14.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, 8.0), None)}),
+            (17, {**inhale, "Hips": ((2.0, -2.0, -1.5), (0.0, 0.0, 0.02)), "Wing_L_01": ((0.0, 18.0, 0.0), None), "Wing_R_01": ((0.0, -18.0, 0.0), None), "Leg_FL": ((16.0, 0.0, 0.0), None), "Leg_BR": ((16.0, 0.0, 0.0), None), "Leg_FR": ((-22.0, 0.0, 0.0), None), "Leg_BL": ((-18.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, 6.0), None)}),
+            (22, {**rest, "Hips": ((1.0, 0.0, 0.0), (0.0, 0.0, 0.09)), "Wing_L_01": ((0.0, -12.0, 0.0), None), "Wing_R_01": ((0.0, 12.0, 0.0), None), "Leg_FL": ((-4.0, 0.0, 0.0), None), "Leg_FR": ((-6.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, -2.0), None)}),
+            (27, {**rest, "Hips": ((2.5, 2.0, 2.0), (0.0, 0.0, 0.13)), "Wing_L_01": ((0.0, -28.0, 0.0), None), "Wing_R_01": ((0.0, 28.0, 0.0), None), "Leg_FL": ((-18.0, 0.0, 0.0), None), "Leg_FR": ((14.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, -6.0), None)}),
+            (32, {**rest, "Hips": ((2.0, 2.5, 2.5), (0.0, 0.0, 0.01)), "Wing_L_01": ((0.0, -30.0, 0.0), None), "Wing_L_02": ((0.0, -22.0, 0.0), None), "Wing_R_01": ((0.0, 30.0, 0.0), None), "Wing_R_02": ((0.0, 22.0, 0.0), None), "Leg_FL": ((-22.0, 0.0, 0.0), None), "Leg_BR": ((-18.0, 0.0, 0.0), None), "Leg_FR": ((16.0, 0.0, 0.0), None), "Leg_BL": ((16.0, 0.0, 0.0), None), "Tail_01": ((0.0, 0.0, -8.0), None)}),
         ],
     )
 
@@ -782,9 +942,15 @@ def bake_beast_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
         arm_obj,
         f"{asset_id}_walk",
         [
-            (1, {**rest, "Hips": ((4.0, 4.0, 4.0), (0.0, 0.0, -0.02)), "Thigh_L": ((-24.0, 0.0, 0.0), None), "Shin_L": ((18.0, 0.0, 0.0), None), "Thigh_R": ((20.0, 0.0, 0.0), None), "UpperArm_R": ((-24.0, 0.0, -8.0), None), "UpperArm_L": ((16.0, 0.0, 8.0), None)}),
-            (16, {**rest, "Hips": ((4.0, -4.0, -4.0), (0.0, 0.0, -0.02)), "Thigh_L": ((20.0, 0.0, 0.0), None), "Thigh_R": ((-24.0, 0.0, 0.0), None), "Shin_R": ((18.0, 0.0, 0.0), None), "UpperArm_R": ((16.0, 0.0, -8.0), None), "UpperArm_L": ((-24.0, 0.0, 8.0), None)}),
-            (32, {**rest, "Hips": ((4.0, 4.0, 4.0), (0.0, 0.0, -0.02)), "Thigh_L": ((-24.0, 0.0, 0.0), None), "Shin_L": ((18.0, 0.0, 0.0), None), "Thigh_R": ((20.0, 0.0, 0.0), None), "UpperArm_R": ((-24.0, 0.0, -8.0), None), "UpperArm_L": ((16.0, 0.0, 8.0), None)}),
+            (1, {**rest, "Hips": ((4.0, 3.0, 4.0), (0.0, 0.0, -0.018)), "Chest": ((5.0, 0.0, -4.0), None), "Thigh_L": ((-26.0, 0.0, 0.0), None), "Shin_L": ((16.0, 0.0, 0.0), None), "Foot_L": ((10.0, 0.0, 0.0), None), "Thigh_R": ((22.0, 0.0, 0.0), None), "Shin_R": ((16.0, 0.0, 0.0), None), "Foot_R": ((-14.0, 0.0, 0.0), None), "UpperArm_R": ((-24.0, 0.0, -8.0), None), "Forearm_R": ((-24.0, 0.0, 0.0), None), "UpperArm_L": ((16.0, 0.0, 8.0), None), "Forearm_L": ((-14.0, 0.0, 0.0), None)}),
+            (5, {**rest, "Hips": ((3.0, 4.0, 1.5), (0.0, 0.0, -0.028)), "Chest": ((4.0, 0.0, -2.0), None), "Thigh_L": ((-16.0, 0.0, 0.0), None), "Shin_L": ((22.0, 0.0, 0.0), None), "Foot_L": ((2.0, 0.0, 0.0), None), "Thigh_R": ((10.0, 0.0, 0.0), None), "Shin_R": ((30.0, 0.0, 0.0), None), "Foot_R": ((-12.0, 0.0, 0.0), None), "UpperArm_R": ((-12.0, 0.0, -8.0), None), "UpperArm_L": ((8.0, 0.0, 8.0), None)}),
+            (9, {**rest, "Hips": ((2.5, 0.0, 0.0), (0.0, 0.0, 0.024)), "Chest": ((4.5, 0.0, 0.0), None), "Thigh_L": ((0.0, 0.0, 0.0), None), "Shin_L": ((6.0, 0.0, 0.0), None), "Foot_L": ((-2.0, 0.0, 0.0), None), "Thigh_R": ((-12.0, 0.0, 0.0), None), "Shin_R": ((42.0, 0.0, 0.0), None), "Foot_R": ((-8.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -8.0), None), "UpperArm_L": ((0.0, 0.0, 8.0), None)}),
+            (13, {**rest, "Hips": ((3.0, -1.8, -2.0), (0.0, 0.0, 0.008)), "Chest": ((4.0, 0.0, 2.5), None), "Thigh_L": ((12.0, 0.0, 0.0), None), "Shin_L": ((10.0, 0.0, 0.0), None), "Foot_L": ((-8.0, 0.0, 0.0), None), "Thigh_R": ((-22.0, 0.0, 0.0), None), "Shin_R": ((26.0, 0.0, 0.0), None), "Foot_R": ((6.0, 0.0, 0.0), None), "UpperArm_R": ((10.0, 0.0, -8.0), None), "UpperArm_L": ((-14.0, 0.0, 8.0), None)}),
+            (17, {**rest, "Hips": ((4.0, -3.0, -4.0), (0.0, 0.0, -0.018)), "Chest": ((5.0, 0.0, 4.0), None), "Thigh_L": ((22.0, 0.0, 0.0), None), "Shin_L": ((16.0, 0.0, 0.0), None), "Foot_L": ((-14.0, 0.0, 0.0), None), "Thigh_R": ((-26.0, 0.0, 0.0), None), "Shin_R": ((16.0, 0.0, 0.0), None), "Foot_R": ((10.0, 0.0, 0.0), None), "UpperArm_R": ((16.0, 0.0, -8.0), None), "Forearm_R": ((-14.0, 0.0, 0.0), None), "UpperArm_L": ((-24.0, 0.0, 8.0), None), "Forearm_L": ((-24.0, 0.0, 0.0), None)}),
+            (21, {**rest, "Hips": ((3.0, -4.0, -1.5), (0.0, 0.0, -0.028)), "Chest": ((4.0, 0.0, 2.0), None), "Thigh_L": ((10.0, 0.0, 0.0), None), "Shin_L": ((30.0, 0.0, 0.0), None), "Foot_L": ((-12.0, 0.0, 0.0), None), "Thigh_R": ((-16.0, 0.0, 0.0), None), "Shin_R": ((22.0, 0.0, 0.0), None), "Foot_R": ((2.0, 0.0, 0.0), None), "UpperArm_R": ((8.0, 0.0, -8.0), None), "UpperArm_L": ((-12.0, 0.0, 8.0), None)}),
+            (25, {**rest, "Hips": ((2.5, 0.0, 0.0), (0.0, 0.0, 0.024)), "Chest": ((4.5, 0.0, 0.0), None), "Thigh_L": ((-12.0, 0.0, 0.0), None), "Shin_L": ((42.0, 0.0, 0.0), None), "Foot_L": ((-8.0, 0.0, 0.0), None), "Thigh_R": ((0.0, 0.0, 0.0), None), "Shin_R": ((6.0, 0.0, 0.0), None), "Foot_R": ((-2.0, 0.0, 0.0), None), "UpperArm_R": ((0.0, 0.0, -8.0), None), "UpperArm_L": ((0.0, 0.0, 8.0), None)}),
+            (29, {**rest, "Hips": ((3.0, 1.8, 2.0), (0.0, 0.0, 0.008)), "Chest": ((4.0, 0.0, -2.5), None), "Thigh_L": ((-22.0, 0.0, 0.0), None), "Shin_L": ((26.0, 0.0, 0.0), None), "Foot_L": ((6.0, 0.0, 0.0), None), "Thigh_R": ((12.0, 0.0, 0.0), None), "Shin_R": ((10.0, 0.0, 0.0), None), "Foot_R": ((-8.0, 0.0, 0.0), None), "UpperArm_R": ((-14.0, 0.0, -8.0), None), "UpperArm_L": ((10.0, 0.0, 8.0), None)}),
+            (33, {**rest, "Hips": ((4.0, 3.0, 4.0), (0.0, 0.0, -0.018)), "Chest": ((5.0, 0.0, -4.0), None), "Thigh_L": ((-26.0, 0.0, 0.0), None), "Shin_L": ((16.0, 0.0, 0.0), None), "Foot_L": ((10.0, 0.0, 0.0), None), "Thigh_R": ((22.0, 0.0, 0.0), None), "Shin_R": ((16.0, 0.0, 0.0), None), "Foot_R": ((-14.0, 0.0, 0.0), None), "UpperArm_R": ((-24.0, 0.0, -8.0), None), "Forearm_R": ((-24.0, 0.0, 0.0), None), "UpperArm_L": ((16.0, 0.0, 8.0), None), "Forearm_L": ((-14.0, 0.0, 0.0), None)}),
         ],
     )
     author_nla_clip(
@@ -827,7 +993,15 @@ def bake_aberration_clips(arm_obj: bpy.types.Object, asset_id: str) -> None:
     author_nla_clip(
         arm_obj,
         f"{asset_id}_walk",
-        [(1, {**stalk_pose(0.0), "Body_Core": ((12.0, 0.0, 0.0), (0.0, 0.0, 0.08))}), (16, {**stalk_pose(math.pi), "Body_Core": ((10.0, 0.0, 0.0), (0.0, 0.0, 0.14))}), (32, {**stalk_pose(math.tau), "Body_Core": ((12.0, 0.0, 0.0), (0.0, 0.0, 0.08))})],
+        [
+            (1, {**stalk_pose(0.0), "Body_Core": ((10.0, 0.0, 0.0), (0.0, 0.0, 0.06))}),
+            (6, {**stalk_pose(math.pi * 0.35), "Body_Core": ((12.0, -3.0, 0.0), (0.0, 0.0, 0.11))}),
+            (11, {**stalk_pose(math.pi * 0.70), "Body_Core": ((11.0, 0.0, 0.0), (0.0, 0.0, 0.14))}),
+            (16, {**stalk_pose(math.pi * 1.05), "Body_Core": ((9.0, 3.0, 0.0), (0.0, 0.0, 0.10))}),
+            (22, {**stalk_pose(math.pi * 1.40), "Body_Core": ((11.0, 0.0, 0.0), (0.0, 0.0, 0.06))}),
+            (27, {**stalk_pose(math.pi * 1.75), "Body_Core": ((12.0, -2.0, 0.0), (0.0, 0.0, 0.11))}),
+            (32, {**stalk_pose(math.tau), "Body_Core": ((10.0, 0.0, 0.0), (0.0, 0.0, 0.06))}),
+        ],
     )
     author_nla_clip(
         arm_obj,
@@ -890,7 +1064,10 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
     arm_obj = create_armature_object(f"Arm_{asset_id}", bone_defs)
 
     assign_anatomical_skin_weights(main_mesh, arm_obj, bone_defs, archetype, meta)
-    anim_baker(arm_obj, asset_id)
+    if archetype == "humanoid":
+        bake_humanoid_clips(arm_obj, asset_id, meta)
+    else:
+        anim_baker(arm_obj, asset_id)
 
     if arm_obj.animation_data:
         arm_obj.animation_data.use_nla = False
@@ -917,7 +1094,7 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
         bake_anim_use_all_actions=True,
         bake_anim_use_nla_strips=False,
         bake_anim_force_startend_keying=False,
-        bake_anim_simplify_factor=0.35,
+        bake_anim_simplify_factor=0.05,
         path_mode="COPY",
         embed_textures=True,
     )

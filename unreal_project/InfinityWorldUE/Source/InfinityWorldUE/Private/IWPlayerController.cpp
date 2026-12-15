@@ -65,7 +65,7 @@ void AIWPlayerController::BeginPlay()
 				TWeakObjectPtr<AIWPlayerController> WeakThis(this);
 				TWeakObjectPtr<UIWGameBridgeSubsystem> WeakBridge(Bridge);
 
-				FTimerHandle T1, T2, T3, T4, T5, T6, T7, T8;
+				FTimerHandle T1, T2, T3, TWalkStart, TWalk1, TWalk2, TWalk3, TWalk4, T4, T5, T6, T7, T8;
 				GetWorldTimerManager().SetTimer(T1, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_01_Landing.png");
@@ -102,6 +102,157 @@ void AIWPlayerController::BeginPlay()
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_2 %s"), *ShotPath);
 				}), 7.0f, false);
 
+				// Locomotion audit: trigger a 5-tile walkable path and verify smooth stride + upright posture mid-walk
+				struct FLocoAuditState
+				{
+					FString HeroId;
+					FVector PrevLoc = FVector::ZeroVector;
+					double PrevTimeSec = 0.0;
+					bool bHasPrev = false;
+					float MaxStepDistCm = 0.0f;
+					float PeakSpeed = 0.0f;
+					float WorstYawErrDeg = 0.0f;
+					int32 MidWalkChecked = 0;
+					int32 MidWalkUpright = 0;
+				};
+				TSharedRef<FLocoAuditState> LocoAudit = MakeShared<FLocoAuditState>();
+
+				GetWorldTimerManager().SetTimer(TWalkStart, FTimerDelegate::CreateLambda([WeakThis, WeakBridge, LocoAudit]()
+				{
+					if (!WeakThis.IsValid() || !WeakBridge.IsValid()) return;
+					AIWSceneBuilderActor* Builder = WeakThis->GetSceneBuilder();
+					if (!Builder) return;
+
+					const FIWSceneBlueprint& Scene = WeakBridge->CurrentScene;
+					const FString& HeroId = WeakBridge->SelectedHeroId;
+					const FIWEntity* HeroEnt = WeakBridge->FindEntityById(HeroId);
+					if (!HeroEnt || Scene.Width <= 0 || Scene.Depth <= 0) return;
+
+					LocoAudit->HeroId = HeroId;
+					Builder->GetEntityWorldLocation(HeroId, LocoAudit->PrevLoc);
+					LocoAudit->PrevTimeSec = WeakThis->GetWorld() ? WeakThis->GetWorld()->GetTimeSeconds() : 7.1;
+					LocoAudit->bHasPrev = true;
+
+					auto IsFree = [&](int32 X, int32 Z) -> bool
+					{
+						if (X < 0 || Z < 0 || X >= Scene.Width || Z >= Scene.Depth) return false;
+						for (const FIWObstacle& Obs : Scene.Obstacles)
+						{
+							if (X >= Obs.X && X < Obs.X + FMath::Max(1, Obs.W) &&
+								Z >= Obs.Z && Z < Obs.Z + FMath::Max(1, Obs.D))
+							{
+								return false;
+							}
+						}
+						for (const FIWEntity& Ent : WeakBridge->CurrentEntities)
+						{
+							if (Ent.Hp > 0 && Ent.Id != HeroId && Ent.X == X && Ent.Z == Z) return false;
+						}
+						return true;
+					};
+
+					// BFS up to distance 5 picking an L-shaped corner path when available
+					TArray<FIWGridPoint> Queue;
+					TMap<FIntPoint, FIntPoint> ParentMap;
+					TMap<FIntPoint, int32> DistMap;
+					const FIntPoint StartPt(HeroEnt->X, HeroEnt->Z);
+					FIWGridPoint StartGP; StartGP.X = StartPt.X; StartGP.Z = StartPt.Y;
+					Queue.Add(StartGP);
+					DistMap.Add(StartPt, 0);
+
+					FIntPoint BestDest = StartPt;
+					int32 BestScore = -1;
+					const int32 DX[4] = {1, 0, -1, 0};
+					const int32 DZ[4] = {0, 1, 0, -1};
+
+					for (int32 q = 0; q < Queue.Num(); ++q)
+					{
+						const FIntPoint Cur(Queue[q].X, Queue[q].Z);
+						const int32 CurDist = DistMap[Cur];
+						const int32 TurnBonus = (FMath::Abs(Cur.X - StartPt.X) > 0 && FMath::Abs(Cur.Y - StartPt.Y) > 0) ? 10 : 0;
+						const int32 Score = CurDist * 10 + TurnBonus;
+						if (CurDist >= 3 && CurDist <= 5 && Score > BestScore)
+						{
+							BestScore = Score;
+							BestDest = Cur;
+						}
+						if (CurDist >= 5) continue;
+						for (int32 d = 0; d < 4; ++d)
+						{
+							const FIntPoint Nxt(Cur.X + DX[d], Cur.Y + DZ[d]);
+							if (!DistMap.Contains(Nxt) && IsFree(Nxt.X, Nxt.Y))
+							{
+								DistMap.Add(Nxt, CurDist + 1);
+								ParentMap.Add(Nxt, Cur);
+								FIWGridPoint NxtGP; NxtGP.X = Nxt.X; NxtGP.Z = Nxt.Y;
+								Queue.Add(NxtGP);
+							}
+						}
+					}
+
+					TArray<FIWGridPoint> PathCells;
+					if (BestDest != StartPt)
+					{
+						for (FIntPoint Cur = BestDest; Cur != StartPt; Cur = ParentMap[Cur])
+						{
+							FIWGridPoint GP; GP.X = Cur.X; GP.Z = Cur.Y;
+							PathCells.Insert(GP, 0);
+						}
+						PathCells.Insert(StartGP, 0);
+						Builder->TriggerTestPathWalk(HeroId, PathCells);
+					}
+				}), 7.1f, false);
+
+				auto SampleWalkLambda = [WeakThis, LocoAudit](bool bTakeMidWalkShot)
+				{
+					if (!WeakThis.IsValid()) return;
+					AIWSceneBuilderActor* Builder = WeakThis->GetSceneBuilder();
+					if (!Builder || LocoAudit->HeroId.IsEmpty()) return;
+
+					FVector CurLoc = FVector::ZeroVector;
+					const double NowSec = WeakThis->GetWorld() ? WeakThis->GetWorld()->GetTimeSeconds() : 0.0;
+					if (Builder->GetEntityWorldLocation(LocoAudit->HeroId, CurLoc) && LocoAudit->bHasPrev)
+					{
+						const float Dt = FMath::Max(0.03f, static_cast<float>(NowSec - LocoAudit->PrevTimeSec));
+						const float FrameEquivJump = (FVector::Dist(LocoAudit->PrevLoc, CurLoc) / Dt) / 30.0f;
+						LocoAudit->MaxStepDistCm = FMath::Max(LocoAudit->MaxStepDistCm, FrameEquivJump);
+						LocoAudit->PrevLoc = CurLoc;
+						LocoAudit->PrevTimeSec = NowSec;
+					}
+					float Speed = 0.0f, YawErr = 0.0f;
+					bool bIsMoving = false;
+					if (Builder->GetEntityLocomotionSample(LocoAudit->HeroId, Speed, YawErr, bIsMoving) && bIsMoving)
+					{
+						LocoAudit->PeakSpeed = FMath::Max(LocoAudit->PeakSpeed, Speed);
+						LocoAudit->WorstYawErrDeg = FMath::Max(LocoAudit->WorstYawErrDeg, YawErr);
+					}
+					if (bTakeMidWalkShot)
+					{
+						int32 Checked = 0, Upright = 0;
+						float MaxAttach = 0.0f;
+						Builder->RunAnimationUprightAudit(Checked, Upright, MaxAttach);
+						LocoAudit->MidWalkChecked = Checked;
+						LocoAudit->MidWalkUpright = Upright;
+						const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_02b_MidWalk.png");
+						FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+						UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_2B %s"), *ShotPath);
+					}
+				};
+
+				GetWorldTimerManager().SetTimer(TWalk1, FTimerDelegate::CreateLambda([SampleWalkLambda]() { SampleWalkLambda(false); }), 7.35f, false);
+				GetWorldTimerManager().SetTimer(TWalk2, FTimerDelegate::CreateLambda([SampleWalkLambda]() { SampleWalkLambda(false); }), 7.65f, false);
+				GetWorldTimerManager().SetTimer(TWalk3, FTimerDelegate::CreateLambda([SampleWalkLambda]() { SampleWalkLambda(true); }), 7.85f, false);
+				GetWorldTimerManager().SetTimer(TWalk4, FTimerDelegate::CreateLambda([SampleWalkLambda, LocoAudit]()
+				{
+					SampleWalkLambda(false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] LOCOMOTION MaxJumpCm=%.1f PeakSpeed=%.1f YawErrDeg=%.1f MidWalkUpright=%d/%d"),
+						LocoAudit->MaxStepDistCm,
+						LocoAudit->PeakSpeed,
+						LocoAudit->WorstYawErrDeg,
+						LocoAudit->MidWalkUpright,
+						LocoAudit->MidWalkChecked);
+				}), 8.25f, false);
+
 				GetWorldTimerManager().SetTimer(T4, FTimerDelegate::CreateLambda([WeakThis]()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
@@ -109,14 +260,14 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->ToggleDrawerTab(EIWDrawerTab::Character);
 						WeakThis->HudWidget->ToggleSkillsDrawer();
 					}
-				}), 8.0f, false);
+				}), 10.2f, false);
 
 				GetWorldTimerManager().SetTimer(T5, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03_SheetAndSkills.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
-				}), 9.0f, false);
+				}), 11.2f, false);
 
 				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([WeakThis]()
 				{
@@ -125,20 +276,20 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
 						WeakThis->HudWidget->SetHudMode(EIWHudMode::ForgeAdventure);
 					}
-				}), 9.8f, false);
+				}), 12.0f, false);
 
 				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Forge.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
-				}), 10.8f, false);
+				}), 13.0f, false);
 
 				GetWorldTimerManager().SetTimer(T8, FTimerDelegate::CreateLambda([]()
 				{
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
 					FPlatformMisc::RequestExit(false);
-				}), 12.2f, false);
+				}), 14.4f, false);
 			}
 		}
 	}

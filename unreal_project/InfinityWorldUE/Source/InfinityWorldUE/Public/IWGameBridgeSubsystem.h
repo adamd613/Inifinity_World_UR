@@ -365,6 +365,9 @@ private:
 	UFUNCTION()
 	void HandleNarratorAudioFinished();
 
+	UPROPERTY(Transient)
+	TArray<FIWGridPoint> LastTacticalPath;
+
 	bool bTacticalQueryInFlight = false;
 	int32 PendingQueryX = -1;
 	int32 PendingQueryZ = -1;

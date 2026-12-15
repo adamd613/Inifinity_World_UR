@@ -540,11 +540,7 @@ void UIWGameBridgeSubsystem::ProcessUeEngineResponse(const TSharedPtr<FJsonObjec
 {
 	if (!RootObj.IsValid()) return;
 
-	FString BodyStr;
-	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyStr);
-	FJsonSerializer::Serialize(RootObj.ToSharedRef(), Writer);
-	ParseGameStateJson(BodyStr);
-
+	// Broadcast A* walked paths BEFORE ParseGameStateJson so SyncEntitiesInPlace sees active path targets
 	const TSharedPtr<FJsonObject>* WalkedPtr = nullptr;
 	if (RootObj->TryGetObjectField(TEXT("walkedPaths"), WalkedPtr) && WalkedPtr && WalkedPtr->IsValid())
 	{
@@ -572,6 +568,11 @@ void UIWGameBridgeSubsystem::ProcessUeEngineResponse(const TSharedPtr<FJsonObjec
 			}
 		}
 	}
+
+	FString BodyStr;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyStr);
+	FJsonSerializer::Serialize(RootObj.ToSharedRef(), Writer);
+	ParseGameStateJson(BodyStr);
 
 	double XpVal = 0.0;
 	int32 XpGained = 0;
@@ -1320,6 +1321,12 @@ bool UIWGameBridgeSubsystem::MoveSelectedHeroToCell(int32 CellX, int32 CellZ)
 		return false;
 	}
 
+	// Start walking immediately along the last hovered A* path so movement begins on click frame 0
+	if (LastTacticalPath.Num() > 1 && LastTacticalPath.Last().X == CellX && LastTacticalPath.Last().Z == CellZ)
+	{
+		OnEntityPathMoved.Broadcast(SelectedHeroId, LastTacticalPath);
+	}
+
 	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
 	Extra->SetNumberField(TEXT("targetX"), CellX);
 	Extra->SetNumberField(TEXT("targetZ"), CellZ);
@@ -1747,6 +1754,7 @@ void UIWGameBridgeSubsystem::RequestTacticalQuery(int32 CellX, int32 CellZ)
 					ParsePointArray(TEXT("path"), Path);
 					ParsePointArray(TEXT("rangeCells"), Range);
 					ParsePointArray(TEXT("aoeCells"), AoE);
+					Self->LastTacticalPath = (Path.Num() > 1) ? Path : TArray<FIWGridPoint>();
 
 					FIWTacticalHoverPreview Preview;
 					Preview.CellX = CellX;

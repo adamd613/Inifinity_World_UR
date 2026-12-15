@@ -57,13 +57,31 @@ struct INFINITYWORLDUE_API FIWCharacterAnimProxy : public FAnimInstanceProxy
 	bool bOneShotActive = false;
 	bool bCurrentDowned = false;
 
+	// Continuous grounded locomotion state
+	UAnimSequence* IdleSeq = nullptr;
+	UAnimSequence* WalkSeq = nullptr;
+	UAnimSequence* RunSeq = nullptr;
+	float TargetSpeed = 0.0f;
+	float TargetYawRate = 0.0f;
+	bool bCombatStance = false;
+	float StrideScale = 1.0f;
+
+	float SmoothedSpeed = 0.0f;
+	float SmoothedYawRate = 0.0f;
+	float LocomotionPhase = 0.0f;
+	float PrevLocomotionPhase = 0.0f;
+	float WalkBlendAlpha = 0.0f;
+	float RunBlendAlpha = 0.0f;
+	bool bFootstepTriggered = false;
+	float LastFootstepIntensity = 0.7f;
+
 	void BeginCrossfade(UAnimSequence* NextSeq, bool bLoop, float PlayRate, float InBlendDuration, float InitialTime = 0.0f);
 };
 
 /**
  * Runtime C++ UAnimInstance for all Infinity World characters, NPCs, and monsters.
- * Handles smooth 0.2s skeletal crossfades across idle/fidget, walk/run, combat actions,
- * hit flinches, and collapsed downed states.
+ * Handles speed-matched Idle <-> Walk <-> Jog blending, stride phasing, turn banking,
+ * combat idle stances, footstep events, one-shot actions, and collapsed downed states.
  */
 UCLASS()
 class INFINITYWORLDUE_API UIWCharacterAnimInstance : public UAnimInstance
@@ -79,8 +97,14 @@ public:
 	/** Populate the character/creature's animation clips from AssetRegistry lookup. */
 	void SetClipSet(const TMap<FName, UAnimSequence*>& InClips, float InitialIdlePhaseNormalized = 0.0f);
 
-	/** Drive walk/run/idle transitions cleanly each frame. */
-	void SetMoving(bool bInMoving, float SpeedCmPerSec = 300.0f);
+	/** Continuous locomotion update called every tick with actual velocity, yaw rate, combat stance, and height scale. */
+	void UpdateLocomotion(float SpeedCmPerSec, float YawRateDegPerSec, float RemainingDistCm, bool bInCombat, float InHeightScale = 1.0f);
+
+	/** Compatibility helper forwarding binary moving/speed into continuous locomotion. */
+	void SetMoving(bool bInMoving, float SpeedCmPerSec = 240.0f);
+
+	/** Returns true once per foot-strike phase crossing while walking or jogging. */
+	bool ConsumeFootstepEvent(float& OutStrideIntensity);
 
 	/** Trigger a high-priority combat/interaction one-shot ("attack", "cast", "bow", "interact", "hit", "downed"). */
 	void TriggerAction(const FString& ActionType);
@@ -92,6 +116,9 @@ public:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> IdleAnim = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> CombatIdleAnim = nullptr;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> IdleFidget1Anim = nullptr;
@@ -130,6 +157,12 @@ private:
 
 	bool bMoving = false;
 	float CurrentMoveSpeed = 0.0f;
+	float CurrentYawRate = 0.0f;
+	float CurrentRemainingDist = 0.0f;
+	bool bInCombat = false;
+	float HeightScale = 1.0f;
+	bool bHasPendingFootstep = false;
+	float PendingFootstepIntensity = 0.7f;
 	bool bDowned = false;
 	float NextFidgetCountdown = 6.0f;
 	float PendingInitialIdleTime = 0.0f;
@@ -138,6 +171,6 @@ private:
 	FString PendingActionType;
 	bool bHasPendingAction = false;
 
-	UAnimSequence* ResolveLocomotionSequence(float& OutPlayRate) const;
+	UAnimSequence* ResolveBaseIdleSequence() const;
 	UAnimSequence* ResolveActionSequence(const FString& ActionType, bool& bOutLoop, float& OutBlendTime) const;
 };

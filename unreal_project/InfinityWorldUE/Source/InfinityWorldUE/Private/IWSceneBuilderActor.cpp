@@ -174,71 +174,112 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 
 	AnimClock += DeltaTime;
 
-	// Smooth 3D walking interpolation
+	// Physical constant-stride locomotion along Chaikin-smoothed A* paths
 	TArray<FString> FinishedMoves;
-	for (const TPair<FString, FVector>& Pair : EntityMoveTargets)
+	for (TPair<FString, FIWEntityLocomotion>& Pair : ActiveLocomotions)
 	{
-		if (USceneComponent** RootPtr = EntityRoots.Find(Pair.Key))
+		const FString& EntityId = Pair.Key;
+		FIWEntityLocomotion& Loco = Pair.Value;
+		USceneComponent** RootPtr = EntityRoots.Find(EntityId);
+		if (!RootPtr || !IsValid(*RootPtr) || Loco.PathPoints.Num() < 2 || Loco.TotalDistance <= 1.0f)
 		{
-			if (USceneComponent* Root = *RootPtr)
+			FinishedMoves.Add(EntityId);
+			continue;
+		}
+		USceneComponent* Root = *RootPtr;
+
+		const float RemainingDist = FMath::Max(0.0f, Loco.TotalDistance - Loco.TraveledDistance);
+		if (RemainingDist <= 1.5f)
+		{
+			Root->SetRelativeLocation(Loco.PathPoints.Last());
+			Loco.TraveledDistance = Loco.TotalDistance;
+			Loco.CurrentSpeed = 0.0f;
+			Loco.SmoothedYawRate = 0.0f;
+			FinishedMoves.Add(EntityId);
+			continue;
+		}
+
+		// Predictive braking stops cleanly on exact center of destination tile without overshoot or crawl
+		const float BrakeSpeed = FMath::Sqrt(2.0f * Loco.Deceleration * RemainingDist);
+		const float DesiredSpeed = FMath::Min(Loco.TargetCruiseSpeed, BrakeSpeed);
+		const float Rate = (DesiredSpeed >= Loco.CurrentSpeed) ? Loco.Acceleration : Loco.Deceleration;
+		if (Loco.CurrentSpeed < DesiredSpeed)
+		{
+			Loco.CurrentSpeed = FMath::Min(DesiredSpeed, Loco.CurrentSpeed + Rate * DeltaTime);
+		}
+		else
+		{
+			Loco.CurrentSpeed = FMath::Max(DesiredSpeed, Loco.CurrentSpeed - Rate * DeltaTime);
+		}
+		if (RemainingDist > 2.0f)
+		{
+			Loco.CurrentSpeed = FMath::Max(Loco.CurrentSpeed, 35.0f);
+		}
+
+		Loco.TraveledDistance = FMath::Min(Loco.TotalDistance, Loco.TraveledDistance + Loco.CurrentSpeed * DeltaTime);
+
+		FVector CurTangent = FVector::ForwardVector;
+		const FVector NewPos = SamplePathAtDistance(Loco, Loco.TraveledDistance, CurTangent);
+
+		FVector LookAheadTangent = CurTangent;
+		SamplePathAtDistance(Loco, FMath::Min(Loco.TotalDistance, Loco.TraveledDistance + 55.0f), LookAheadTangent);
+		if (!LookAheadTangent.IsNearlyZero(0.01f))
+		{
+			const FVector FlatLook(LookAheadTangent.X, LookAheadTangent.Y, 0.0f);
+			if (!FlatLook.IsNearlyZero(0.01f))
 			{
-				const FVector CurrentLoc = Root->GetRelativeLocation();
-				const FVector TargetLoc = Pair.Value;
-				const FVector Delta = TargetLoc - CurrentLoc;
-				const float DistSq = Delta.SizeSquared();
-				if (DistSq < 9.0f)
-				{
-					Root->SetRelativeLocation(TargetLoc);
-					FinishedMoves.Add(Pair.Key);
-				}
-				else
-				{
-					const FVector NextLoc = FMath::VInterpTo(CurrentLoc, TargetLoc, DeltaTime, 6.5f);
-					Root->SetRelativeLocation(NextLoc);
-					if (!Delta.IsNearlyZero(1.0f))
-					{
-						const float DesiredYaw = Delta.Rotation().Yaw;
-						const FRotator CurRot = Root->GetRelativeRotation();
-						Root->SetRelativeRotation(FMath::RInterpTo(CurRot, FRotator(0.0f, DesiredYaw, 0.0f), DeltaTime, 10.0f));
-					}
-				}
+				const float DesiredYaw = FlatLook.Rotation().Yaw;
+				const float DeltaYawAbs = FMath::Abs(FMath::FindDeltaAngleDegrees(Loco.CurrentYawDeg, DesiredYaw));
+				const float TurnRate = (DeltaYawAbs > 75.0f) ? 13.0f : 9.5f;
+				const FRotator NextRot = FMath::RInterpTo(FRotator(0.0f, Loco.CurrentYawDeg, 0.0f), FRotator(0.0f, DesiredYaw, 0.0f), DeltaTime, TurnRate);
+				const float RawYawRate = FMath::FindDeltaAngleDegrees(Loco.CurrentYawDeg, NextRot.Yaw) / FMath::Max(DeltaTime, 0.001f);
+				Loco.SmoothedYawRate = FMath::FInterpTo(Loco.SmoothedYawRate, RawYawRate, DeltaTime, 12.0f);
+				Loco.CurrentYawDeg = NextRot.Yaw;
+				Root->SetRelativeRotation(FRotator(0.0f, Loco.CurrentYawDeg, 0.0f));
 			}
 		}
+
+		Root->SetRelativeLocation(NewPos);
 	}
 	for (const FString& DoneId : FinishedMoves)
 	{
-		if (TArray<FVector>* Waypoints = EntityMoveWaypoints.Find(DoneId))
-		{
-			if (Waypoints->Num() > 0)
-			{
-				const FVector NextWp = (*Waypoints)[0];
-				Waypoints->RemoveAt(0);
-				EntityMoveTargets.Add(DoneId, NextWp);
-				continue;
-			}
-			EntityMoveWaypoints.Remove(DoneId);
-		}
-		EntityMoveTargets.Remove(DoneId);
+		ActiveLocomotions.Remove(DoneId);
 	}
 
-	// Skeletal locomotion state + procedural fallback motion for unrigged props
+	UIWGameBridgeSubsystem* BridgeSub = GetGameInstance() ? GetGameInstance()->GetSubsystem<UIWGameBridgeSubsystem>() : nullptr;
+	const bool bInCombat = BridgeSub ? BridgeSub->IsCombatActive() : false;
+
+	// Continuous skeletal locomotion state, footstep audio sync, & procedural fallback motion
 	for (TPair<FString, FIWEntityAnimState>& Pair : EntityAnimStates)
 	{
 		FIWEntityAnimState& State = Pair.Value;
 		if (!State.VisualComp.IsValid()) continue;
 
-		const bool bIsMoving = EntityMoveTargets.Contains(Pair.Key);
+		const FIWEntityLocomotion* ActiveLoco = ActiveLocomotions.Find(Pair.Key);
+		const bool bIsMoving = (ActiveLoco != nullptr);
 		FVector OffsetPos = FVector::ZeroVector;
 		FRotator OffsetRot = FRotator::ZeroRotator;
 		FVector ScaleMult = FVector::OneVector;
 
 		if (State.bHasSkeletalAnim && State.AnimInstance.IsValid())
 		{
-			if (bIsMoving != State.bWasMoving)
+			const float Speed = ActiveLoco ? ActiveLoco->CurrentSpeed : 0.0f;
+			const float YawRate = ActiveLoco ? ActiveLoco->SmoothedYawRate : 0.0f;
+			const float RemDist = ActiveLoco ? FMath::Max(0.0f, ActiveLoco->TotalDistance - ActiveLoco->TraveledDistance) : 0.0f;
+			State.AnimInstance->UpdateLocomotion(Speed, YawRate, RemDist, bInCombat, State.HeightScale);
+			State.bWasMoving = bIsMoving;
+
+			float StrideIntensity = 0.0f;
+			if (BridgeSub && State.AnimInstance->ConsumeFootstepEvent(StrideIntensity))
 			{
-				State.AnimInstance->SetMoving(bIsMoving, 280.0f);
-				State.bWasMoving = bIsMoving;
+				if ((AnimClock - LastFootstepSfxClock) > 0.14f)
+				{
+					const float Vol = (Pair.Key == ActiveSelectedHeroId ? 0.36f : 0.16f) * FMath::Clamp(StrideIntensity, 0.5f, 1.0f);
+					BridgeSub->PlaySfx(TEXT("SFX_Footstep"), Vol);
+					LastFootstepSfxClock = AnimClock;
+				}
 			}
+
 			// Keep skeletal feet firmly planted; only add subtle airborne hover for flying monsters
 			if (State.bFloating)
 			{
@@ -649,9 +690,147 @@ void AIWSceneBuilderActor::HandleTacticalQueryUpdated(const TArray<FIWGridPoint>
 	}
 }
 
+FVector AIWSceneBuilderActor::SamplePathAtDistance(const FIWEntityLocomotion& Loco, float Dist, FVector& OutTangent)
+{
+	if (Loco.PathPoints.Num() == 0)
+	{
+		OutTangent = FVector::ForwardVector;
+		return FVector::ZeroVector;
+	}
+	if (Loco.PathPoints.Num() == 1 || Loco.CumulativeDist.Num() != Loco.PathPoints.Num())
+	{
+		OutTangent = FVector::ForwardVector;
+		return Loco.PathPoints[0];
+	}
+	const float ClampedDist = FMath::Clamp(Dist, 0.0f, Loco.TotalDistance);
+	for (int32 i = 1; i < Loco.PathPoints.Num(); ++i)
+	{
+		if (ClampedDist <= Loco.CumulativeDist[i] || i == Loco.PathPoints.Num() - 1)
+		{
+			const float D0 = Loco.CumulativeDist[i - 1];
+			const float D1 = Loco.CumulativeDist[i];
+			const float SegLen = FMath::Max(1.0f, D1 - D0);
+			const float Alpha = FMath::Clamp((ClampedDist - D0) / SegLen, 0.0f, 1.0f);
+			OutTangent = (Loco.PathPoints[i] - Loco.PathPoints[i - 1]).GetSafeNormal();
+			return FMath::Lerp(Loco.PathPoints[i - 1], Loco.PathPoints[i], Alpha);
+		}
+	}
+	OutTangent = FVector::ForwardVector;
+	return Loco.PathPoints.Last();
+}
+
+void AIWSceneBuilderActor::StartSmoothPathLocomotion(const FString& EntityId, const TArray<FVector>& RawPoints, const FIntPoint& FinalCell)
+{
+	USceneComponent** RootPtr = EntityRoots.Find(EntityId);
+	if (!RootPtr || !IsValid(*RootPtr) || RawPoints.Num() == 0) return;
+
+	TArray<FVector> CleanPoints;
+	CleanPoints.Add((*RootPtr)->GetRelativeLocation());
+	for (const FVector& Pt : RawPoints)
+	{
+		if (FVector::DistSquared(CleanPoints.Last(), Pt) > 400.0f) // > 20 cm
+		{
+			CleanPoints.Add(Pt);
+		}
+	}
+	if (CleanPoints.Num() == 1)
+	{
+		const FVector FinalPt = RawPoints.Last();
+		if (FVector::DistSquared(CleanPoints[0], FinalPt) <= 9.0f)
+		{
+			return;
+		}
+		CleanPoints.Add(FinalPt);
+	}
+	else if (FVector::DistSquared(CleanPoints.Last(), RawPoints.Last()) > 25.0f)
+	{
+		CleanPoints.Add(RawPoints.Last());
+	}
+
+	// Single Chaikin corner-rounding pass turns 90-degree grid steps into natural curved paths
+	TArray<FVector> FinalPoints;
+	if (CleanPoints.Num() >= 3)
+	{
+		FinalPoints.Add(CleanPoints[0]);
+		for (int32 i = 0; i < CleanPoints.Num() - 1; ++i)
+		{
+			const FVector& A = CleanPoints[i];
+			const FVector& B = CleanPoints[i + 1];
+			if (i > 0)
+			{
+				FinalPoints.Add(FMath::Lerp(A, B, 0.25f));
+			}
+			if (i < CleanPoints.Num() - 2)
+			{
+				FinalPoints.Add(FMath::Lerp(A, B, 0.75f));
+			}
+		}
+		FinalPoints.Add(CleanPoints.Last());
+	}
+	else
+	{
+		FinalPoints = MoveTemp(CleanPoints);
+	}
+
+	FIWEntityLocomotion NewLoco;
+	NewLoco.PathPoints = MoveTemp(FinalPoints);
+	NewLoco.CumulativeDist.Add(0.0f);
+	float Accum = 0.0f;
+	for (int32 i = 1; i < NewLoco.PathPoints.Num(); ++i)
+	{
+		Accum += FVector::Dist(NewLoco.PathPoints[i - 1], NewLoco.PathPoints[i]);
+		NewLoco.CumulativeDist.Add(Accum);
+	}
+	NewLoco.TotalDistance = Accum;
+	if (NewLoco.TotalDistance <= 2.0f)
+	{
+		return;
+	}
+
+	// Seamless momentum preservation if re-targeted mid-walk
+	if (const FIWEntityLocomotion* Existing = ActiveLocomotions.Find(EntityId))
+	{
+		NewLoco.CurrentSpeed = Existing->CurrentSpeed;
+		NewLoco.CurrentYawDeg = Existing->CurrentYawDeg;
+		NewLoco.SmoothedYawRate = Existing->SmoothedYawRate;
+	}
+	else
+	{
+		NewLoco.CurrentSpeed = 0.0f;
+		NewLoco.CurrentYawDeg = (*RootPtr)->GetRelativeRotation().Yaw;
+		NewLoco.SmoothedYawRate = 0.0f;
+	}
+
+	if (NewLoco.TotalDistance <= 330.0f)
+	{
+		NewLoco.TargetCruiseSpeed = 215.0f;
+	}
+	else if (NewLoco.TotalDistance <= 640.0f)
+	{
+		NewLoco.TargetCruiseSpeed = 280.0f;
+	}
+	else
+	{
+		NewLoco.TargetCruiseSpeed = 355.0f;
+	}
+	NewLoco.FinalDestCell = FinalCell;
+	ActiveLocomotions.Add(EntityId, MoveTemp(NewLoco));
+}
+
 void AIWSceneBuilderActor::HandleEntityPathMoved(const FString& EntityId, const TArray<FIWGridPoint>& PathCells)
 {
 	if (PathCells.Num() <= 1 || CachedBlueprint.Id.IsEmpty()) return;
+
+	const FIWGridPoint DestCell = PathCells.Last();
+	if (const FIWEntityLocomotion* Existing = ActiveLocomotions.Find(EntityId))
+	{
+		if (Existing->FinalDestCell.X == DestCell.X && Existing->FinalDestCell.Y == DestCell.Z)
+		{
+			// Already smoothly walking toward this exact cell (avoid restarting path on server echo)
+			return;
+		}
+	}
+
 	TArray<FVector> Waypoints;
 	for (int32 i = 1; i < PathCells.Num(); ++i)
 	{
@@ -659,20 +838,7 @@ void AIWSceneBuilderActor::HandleEntityPathMoved(const FString& EntityId, const 
 		const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
 		Waypoints.Add(CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)));
 	}
-	if (Waypoints.Num() > 0)
-	{
-		const FVector FirstTarget = Waypoints[0];
-		Waypoints.RemoveAt(0);
-		if (Waypoints.Num() > 0)
-		{
-			EntityMoveWaypoints.Add(EntityId, MoveTemp(Waypoints));
-		}
-		else
-		{
-			EntityMoveWaypoints.Remove(EntityId);
-		}
-		EntityMoveTargets.Add(EntityId, FirstTarget);
-	}
+	StartSmoothPathLocomotion(EntityId, Waypoints, FIntPoint(DestCell.X, DestCell.Z));
 }
 
 void AIWSceneBuilderActor::HideStaticShowcaseActors()
@@ -913,8 +1079,7 @@ void AIWSceneBuilderActor::ClearScene()
 	if (RangeOverlayISM) RangeOverlayISM->ClearInstances();
 	if (AoEPreviewISM) AoEPreviewISM->ClearInstances();
 	EntityRoots.Empty();
-	EntityMoveTargets.Empty();
-	EntityMoveWaypoints.Empty();
+	ActiveLocomotions.Empty();
 	EntityAnimStates.Empty();
 	FlickerLights.Empty();
 	FloatingTexts.Empty();
@@ -1687,6 +1852,7 @@ const TMap<FName, UAnimSequence*>& AIWSceneBuilderActor::FindAnimationsForSkelet
 			FName CanonicalKey = NAME_None;
 			if (Lower.Contains(TEXT("idle_glance"))) CanonicalKey = FName(TEXT("idle_glance"));
 			else if (Lower.Contains(TEXT("idle_shift"))) CanonicalKey = FName(TEXT("idle_shift"));
+			else if (Lower.Contains(TEXT("idle_combat")) || Lower.Contains(TEXT("sword_idle"))) CanonicalKey = FName(TEXT("idle_combat"));
 			else if (Lower.Contains(TEXT("idle"))) CanonicalKey = FName(TEXT("idle"));
 			else if (Lower.Contains(TEXT("walk"))) CanonicalKey = FName(TEXT("walk"));
 			else if (Lower.Contains(TEXT("run"))) CanonicalKey = FName(TEXT("run"));
@@ -1945,6 +2111,8 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 	USceneComponent* VisualRoot = nullptr;
 	UIWCharacterAnimInstance* CreatedAnimInst = nullptr;
 	bool bHasSkelAnim = false;
+	float MeshForwardYawOffset = 0.0f;
+	float ComputedHeightScale = 1.0f;
 
 	if (FoundSkel)
 	{
@@ -1957,6 +2125,56 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		SkelComp->SetupAttachment(EntityRoot);
 		SkelComp->RegisterComponent();
 		SkelComp->SetRelativeScale3D(FVector(ScaleMult));
+		SkelComp->RefreshBoneTransforms();
+
+		// Auto-calibrate mesh forward axis so character toes/face align cleanly with UE +X movement yaw
+		auto LocalBonePos = [SkelComp](const FName& BoneName) -> FVector
+		{
+			return SkelComp->GetComponentTransform().InverseTransformPosition(
+				SkelComp->GetBoneLocation(BoneName, EBoneSpaces::WorldSpace));
+		};
+		FVector FwdXY = FVector::ZeroVector;
+		if (SkelComp->GetBoneIndex(TEXT("Foot_L")) != INDEX_NONE && SkelComp->GetBoneIndex(TEXT("Toe_L")) != INDEX_NONE)
+		{
+			FwdXY = LocalBonePos(TEXT("Toe_L")) - LocalBonePos(TEXT("Foot_L"));
+		}
+		else if (SkelComp->GetBoneIndex(TEXT("Foot_R")) != INDEX_NONE && SkelComp->GetBoneIndex(TEXT("Toe_R")) != INDEX_NONE)
+		{
+			FwdXY = LocalBonePos(TEXT("Toe_R")) - LocalBonePos(TEXT("Foot_R"));
+		}
+		else if (SkelComp->GetBoneIndex(TEXT("Body_Core")) != INDEX_NONE && SkelComp->GetBoneIndex(TEXT("Eye_Center")) != INDEX_NONE)
+		{
+			FwdXY = LocalBonePos(TEXT("Eye_Center")) - LocalBonePos(TEXT("Body_Core"));
+		}
+		else if (SkelComp->GetBoneIndex(TEXT("Chest")) != INDEX_NONE && SkelComp->GetBoneIndex(TEXT("Head")) != INDEX_NONE)
+		{
+			FwdXY = LocalBonePos(TEXT("Head")) - LocalBonePos(TEXT("Chest"));
+		}
+		else if (SkelComp->GetBoneIndex(TEXT("Shoulder_L")) != INDEX_NONE && SkelComp->GetBoneIndex(TEXT("Shoulder_R")) != INDEX_NONE)
+		{
+			const FVector RMinusL = LocalBonePos(TEXT("Shoulder_R")) - LocalBonePos(TEXT("Shoulder_L"));
+			FwdXY = FVector::CrossProduct(RMinusL, FVector::UpVector);
+		}
+		FwdXY.Z = 0.0f;
+		if (!FwdXY.IsNearlyZero(1.0f))
+		{
+			const float MeasuredYaw = FwdXY.Rotation().Yaw;
+			float OffsetYaw = FMath::FindDeltaAngleDegrees(MeasuredYaw, 0.0f);
+			const float SnappedYaw = FMath::RoundToFloat(OffsetYaw / 90.0f) * 90.0f;
+			if (FMath::Abs(FMath::FindDeltaAngleDegrees(OffsetYaw, SnappedYaw)) < 35.0f)
+			{
+				OffsetYaw = SnappedYaw;
+			}
+			MeshForwardYawOffset = OffsetYaw;
+			SkelComp->SetRelativeRotation(FRotator(0.0f, MeshForwardYawOffset, 0.0f));
+		}
+
+		SkelComp->UpdateBounds();
+		const float HeightCm = SkelComp->Bounds.BoxExtent.Z * 2.0f;
+		if (HeightCm > 30.0f)
+		{
+			ComputedHeightScale = FMath::Clamp(HeightCm / 175.0f, 0.65f, 1.45f);
+		}
 
 		if (USkeleton* Skel = FoundSkel->GetSkeleton())
 		{
@@ -2027,6 +2245,8 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		AnimState.VisualComp = VisualRoot;
 		AnimState.AnimInstance = CreatedAnimInst;
 		AnimState.LabelComp = LabelComp;
+		AnimState.MeshForwardYawOffset = MeshForwardYawOffset;
+		AnimState.HeightScale = ComputedHeightScale;
 		AnimState.bHasSkeletalAnim = bHasSkelAnim;
 		AnimState.bIsLegacyHumanoid = bIsLegacyHumanoid;
 		AnimState.BaseLocation = VisualRoot->GetRelativeLocation();
@@ -2075,11 +2295,21 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 			continue;
 		}
 
-		// Smoothly walk to updated tile coordinate
-		if (PrevEnt && (PrevEnt->X != NewEnt.X || PrevEnt->Z != NewEnt.Z) && NewEnt.Hp > 0)
+		// Smoothly walk to updated tile coordinate (preserve active curved A* path if destination matches)
+		if (NewEnt.Hp <= 0)
 		{
-			const int32 Elev = GetElevationAt(CachedBlueprint, NewEnt.X, NewEnt.Z);
-			EntityMoveTargets.Add(NewEnt.Id, CellToWorld(static_cast<float>(NewEnt.X), static_cast<float>(NewEnt.Z), static_cast<float>(Elev)));
+			ActiveLocomotions.Remove(NewEnt.Id);
+		}
+		else if (PrevEnt && (PrevEnt->X != NewEnt.X || PrevEnt->Z != NewEnt.Z))
+		{
+			const FIWEntityLocomotion* Existing = ActiveLocomotions.Find(NewEnt.Id);
+			if (!Existing || Existing->FinalDestCell.X != NewEnt.X || Existing->FinalDestCell.Y != NewEnt.Z)
+			{
+				const int32 Elev = GetElevationAt(CachedBlueprint, NewEnt.X, NewEnt.Z);
+				TArray<FVector> FallbackPts;
+				FallbackPts.Add(CellToWorld(static_cast<float>(NewEnt.X), static_cast<float>(NewEnt.Z), static_cast<float>(Elev)));
+				StartSmoothPathLocomotion(NewEnt.Id, FallbackPts, FIntPoint(NewEnt.X, NewEnt.Z));
+			}
 		}
 
 		// Trigger real skeletal combat reactions & update HP tag in place
@@ -2356,7 +2586,53 @@ void AIWSceneBuilderActor::MoveEntityToCell(const FString& EntityId, int32 CellX
 	}
 	const int32 Elev = GetElevationAt(CachedBlueprint, CellX, CellZ);
 	const FVector TargetPos = CellToWorld(static_cast<float>(CellX), static_cast<float>(CellZ), static_cast<float>(Elev));
-	EntityMoveTargets.Add(EntityId, TargetPos);
+	TArray<FVector> Pts;
+	Pts.Add(TargetPos);
+	StartSmoothPathLocomotion(EntityId, Pts, FIntPoint(CellX, CellZ));
+}
+
+bool AIWSceneBuilderActor::GetEntityWorldLocation(const FString& EntityId, FVector& OutLocation) const
+{
+	if (USceneComponent* const* RootPtr = EntityRoots.Find(EntityId))
+	{
+		if (IsValid(*RootPtr))
+		{
+			OutLocation = (*RootPtr)->GetRelativeLocation();
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AIWSceneBuilderActor::GetEntityLocomotionSample(const FString& EntityId, float& OutSpeed, float& OutForwardYawErrDeg, bool& bOutIsMoving) const
+{
+	const FIWEntityLocomotion* Loco = ActiveLocomotions.Find(EntityId);
+	bOutIsMoving = (Loco != nullptr);
+	OutSpeed = Loco ? Loco->CurrentSpeed : 0.0f;
+	OutForwardYawErrDeg = 0.0f;
+	if (!Loco) return false;
+
+	if (USceneComponent* const* RootPtr = EntityRoots.Find(EntityId))
+	{
+		if (IsValid(*RootPtr))
+		{
+			FVector Tan = FVector::ForwardVector;
+			SamplePathAtDistance(*Loco, Loco->TraveledDistance, Tan);
+			const FVector FlatTan(Tan.X, Tan.Y, 0.0f);
+			if (!FlatTan.IsNearlyZero(0.01f))
+			{
+				const float TanYaw = FlatTan.Rotation().Yaw;
+				const float RootYaw = (*RootPtr)->GetRelativeRotation().Yaw;
+				OutForwardYawErrDeg = FMath::Abs(FMath::FindDeltaAngleDegrees(RootYaw, TanYaw));
+			}
+		}
+	}
+	return true;
+}
+
+void AIWSceneBuilderActor::TriggerTestPathWalk(const FString& EntityId, const TArray<FIWGridPoint>& PathCells)
+{
+	HandleEntityPathMoved(EntityId, PathCells);
 }
 
 bool AIWSceneBuilderActor::FindEntityAtCell(int32 CellX, int32 CellZ, FIWEntity& OutEntity) const

@@ -67,6 +67,24 @@ void FIWCharacterAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delta
 	}
 	bCurrentDowned = IWInst->bDowned;
 
+	// Propagate worker-detected heel strike back to the game thread before copying new locomotion state
+	if (bFootstepTriggered)
+	{
+		IWInst->bHasPendingFootstep = true;
+		IWInst->PendingFootstepIntensity = LastFootstepIntensity;
+		bFootstepTriggered = false;
+	}
+
+	TargetSpeed = IWInst->CurrentMoveSpeed;
+	TargetYawRate = IWInst->CurrentYawRate;
+	bCombatStance = IWInst->bInCombat;
+	StrideScale = FMath::Clamp(IWInst->HeightScale, 0.55f, 1.55f);
+
+	UAnimSequence* PreferredIdle = IWInst->ResolveBaseIdleSequence();
+	IdleSeq = PreferredIdle;
+	WalkSeq = IWInst->WalkAnim.Get();
+	RunSeq = IWInst->RunAnim.Get();
+
 	if (IWInst->bPendingClipReset)
 	{
 		IWInst->bPendingClipReset = false;
@@ -75,10 +93,10 @@ void FIWCharacterAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delta
 		{
 			BeginCrossfade(IWInst->DownedAnim, false, 1.0f, 0.15f, IWInst->DownedAnim->GetPlayLength());
 		}
-		else if (IWInst->IdleAnim)
+		else if (PreferredIdle)
 		{
-			const float Len = FMath::Max(0.05f, IWInst->IdleAnim->GetPlayLength());
-			BeginCrossfade(IWInst->IdleAnim, true, 1.0f, 0.05f, FMath::Fmod(IWInst->PendingInitialIdleTime, Len));
+			const float Len = FMath::Max(0.05f, PreferredIdle->GetPlayLength());
+			BeginCrossfade(PreferredIdle, true, 1.0f, 0.05f, FMath::Fmod(IWInst->PendingInitialIdleTime, Len));
 		}
 	}
 
@@ -101,66 +119,66 @@ void FIWCharacterAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delta
 			BeginCrossfade(IWInst->DownedAnim, false, 1.0f, 0.18f, 0.0f);
 		}
 	}
-	else if (IWInst->bMoving)
-	{
-		float MoveRate = 1.0f;
-		if (UAnimSequence* MoveSeq = IWInst->ResolveLocomotionSequence(MoveRate))
-		{
-			bOneShotActive = false;
-			BeginCrossfade(MoveSeq, true, MoveRate, 0.16f, 0.0f);
-		}
-	}
 	else if (!bOneShotActive)
 	{
-		IWInst->NextFidgetCountdown -= DeltaSeconds;
-		const bool bPlayingFidget =
-			(CurrentSequence == IWInst->IdleFidget1Anim && IWInst->IdleFidget1Anim != nullptr) ||
-			(CurrentSequence == IWInst->IdleFidget2Anim && IWInst->IdleFidget2Anim != nullptr);
+		if (TargetSpeed > 15.0f || SmoothedSpeed > 12.0f)
+		{
+			// Ensure base idle track stays on the active stance while continuous Walk/Run blending runs in Evaluate()
+			if (PreferredIdle && CurrentSequence != PreferredIdle)
+			{
+				BeginCrossfade(PreferredIdle, true, 1.0f, 0.16f, 0.0f);
+			}
+		}
+		else
+		{
+			IWInst->NextFidgetCountdown -= DeltaSeconds;
+			const bool bPlayingFidget =
+				(CurrentSequence == IWInst->IdleFidget1Anim && IWInst->IdleFidget1Anim != nullptr) ||
+				(CurrentSequence == IWInst->IdleFidget2Anim && IWInst->IdleFidget2Anim != nullptr);
 
-		if (bPlayingFidget && CurrentSequence)
-		{
-			const float Len = FMath::Max(0.05f, CurrentSequence->GetPlayLength());
-			if (CurrentTime >= Len - 0.12f && IWInst->IdleAnim)
+			if (bPlayingFidget && CurrentSequence)
 			{
-				BeginCrossfade(IWInst->IdleAnim, true, 1.0f, 0.25f, 0.0f);
+				const float Len = FMath::Max(0.05f, CurrentSequence->GetPlayLength());
+				if (CurrentTime >= Len - 0.12f && PreferredIdle)
+				{
+					BeginCrossfade(PreferredIdle, true, 1.0f, 0.25f, 0.0f);
+				}
 			}
-		}
-		else if (IWInst->NextFidgetCountdown <= 0.0f && (IWInst->IdleFidget1Anim || IWInst->IdleFidget2Anim))
-		{
-			IWInst->NextFidgetCountdown = FMath::FRandRange(7.5f, 15.0f);
-			UAnimSequence* ChosenFidget = nullptr;
-			if (IWInst->IdleFidget1Anim && IWInst->IdleFidget2Anim)
+			else if (IWInst->NextFidgetCountdown <= 0.0f && (IWInst->IdleFidget1Anim || IWInst->IdleFidget2Anim))
 			{
-				ChosenFidget = FMath::RandBool() ? IWInst->IdleFidget1Anim.Get() : IWInst->IdleFidget2Anim.Get();
+				IWInst->NextFidgetCountdown = FMath::FRandRange(7.5f, 15.0f);
+				UAnimSequence* ChosenFidget = nullptr;
+				if (IWInst->IdleFidget1Anim && IWInst->IdleFidget2Anim)
+				{
+					ChosenFidget = FMath::RandBool() ? IWInst->IdleFidget1Anim.Get() : IWInst->IdleFidget2Anim.Get();
+				}
+				else
+				{
+					ChosenFidget = IWInst->IdleFidget1Anim ? IWInst->IdleFidget1Anim.Get() : IWInst->IdleFidget2Anim.Get();
+				}
+				if (ChosenFidget)
+				{
+					BeginCrossfade(ChosenFidget, false, 1.0f, 0.24f, 0.0f);
+				}
 			}
-			else
+			else if (PreferredIdle && CurrentSequence != PreferredIdle && !bPlayingFidget)
 			{
-				ChosenFidget = IWInst->IdleFidget1Anim ? IWInst->IdleFidget1Anim.Get() : IWInst->IdleFidget2Anim.Get();
+				BeginCrossfade(PreferredIdle, true, 1.0f, 0.22f, 0.0f);
 			}
-			if (ChosenFidget)
-			{
-				BeginCrossfade(ChosenFidget, false, 1.0f, 0.24f, 0.0f);
-			}
-		}
-		else if (IWInst->IdleAnim && CurrentSequence != IWInst->IdleAnim && !bPlayingFidget)
-		{
-			BeginCrossfade(IWInst->IdleAnim, true, 1.0f, 0.22f, 0.0f);
 		}
 	}
 	else
 	{
-		// Return smoothly to walk/idle once a combat or interaction clip finishes
+		// Return smoothly to idle/combat stance (and continuous locomotion blend if moving) once one-shot finishes
 		if (CurrentSequence)
 		{
 			const float Len = FMath::Max(0.05f, CurrentSequence->GetPlayLength());
 			if (CurrentTime >= Len - 0.10f)
 			{
 				bOneShotActive = false;
-				float MoveRate = 1.0f;
-				UAnimSequence* NextBase = IWInst->ResolveLocomotionSequence(MoveRate);
-				if (NextBase)
+				if (PreferredIdle)
 				{
-					BeginCrossfade(NextBase, true, MoveRate, 0.20f, 0.0f);
+					BeginCrossfade(PreferredIdle, true, 1.0f, 0.20f, 0.0f);
 				}
 			}
 		}
@@ -200,6 +218,50 @@ void FIWCharacterAnimProxy::Update(float DeltaSeconds)
 	{
 		AdvanceClipTime(PrevSequence, PrevTime, bPrevLooping, PrevPlayRate);
 	}
+
+	// Smooth velocity & angular velocity + stride-matched normalized locomotion phase
+	SmoothedSpeed = FMath::FInterpTo(SmoothedSpeed, TargetSpeed, DeltaSeconds, 11.0f);
+	SmoothedYawRate = FMath::FInterpTo(SmoothedYawRate, TargetYawRate, DeltaSeconds, 9.0f);
+
+	WalkBlendAlpha = FMath::Clamp((SmoothedSpeed - 12.0f) / 85.0f, 0.0f, 1.0f);
+	RunBlendAlpha = FMath::Clamp((SmoothedSpeed - 225.0f) / 110.0f, 0.0f, 1.0f);
+
+	if (!bCurrentDowned && !bOneShotActive && WalkBlendAlpha > 0.02f)
+	{
+		const float NominalWalk = 170.0f * StrideScale;
+		const float NominalRun = 330.0f * StrideScale;
+		const float EffectiveStrideSpeed = FMath::Lerp(NominalWalk, NominalRun, RunBlendAlpha);
+		const float CyclesPerSec = FMath::Clamp(SmoothedSpeed / FMath::Max(60.0f, EffectiveStrideSpeed), 0.35f, 1.75f);
+
+		PrevLocomotionPhase = LocomotionPhase;
+		const float RawNext = LocomotionPhase + DeltaSeconds * CyclesPerSec;
+		LocomotionPhase = FMath::Fmod(RawNext, 1.0f);
+		if (LocomotionPhase < 0.0f) LocomotionPhase += 1.0f;
+
+		if (WalkBlendAlpha > 0.35f)
+		{
+			auto CrossedPhase = [](float PrevP, float NextP, bool bWrapped, float Threshold) -> bool
+			{
+				if (!bWrapped)
+				{
+					return (PrevP < Threshold && NextP >= Threshold);
+				}
+				return (PrevP < Threshold) || (NextP >= Threshold);
+			};
+			const bool bWrapped = (RawNext >= 1.0f);
+			if (CrossedPhase(PrevLocomotionPhase, LocomotionPhase, bWrapped, 0.08f) ||
+				CrossedPhase(PrevLocomotionPhase, LocomotionPhase, bWrapped, 0.58f))
+			{
+				bFootstepTriggered = true;
+				LastFootstepIntensity = FMath::Lerp(0.55f, 1.0f, FMath::Max(WalkBlendAlpha, RunBlendAlpha));
+			}
+		}
+	}
+	else if (WalkBlendAlpha < 0.02f)
+	{
+		LocomotionPhase = 0.0f;
+		PrevLocomotionPhase = 0.0f;
+	}
 }
 
 bool FIWCharacterAnimProxy::Evaluate(FPoseContext& Output)
@@ -234,6 +296,64 @@ bool FIWCharacterAnimProxy::Evaluate(FPoseContext& Output)
 		const float Alpha = FMath::Clamp(BlendElapsed / BlendDuration, 0.0f, 1.0f);
 		const float SmoothAlpha = FMath::SmoothStep(0.0f, 1.0f, Alpha);
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(CurrentPoseData, PrevPoseData, SmoothAlpha);
+	}
+
+	// Continuous Idle <-> Walk <-> Jog phase-synced locomotion blend
+	if (!bCurrentDowned && !bOneShotActive && WalkBlendAlpha > 0.01f && WalkSeq && WalkSeq->GetSkeleton() == ProxySkel)
+	{
+		FPoseContext WalkContext(Output);
+		WalkContext.ResetToRefPose();
+		FAnimationPoseData WalkPoseData(WalkContext);
+		const float WalkTime = LocomotionPhase * FMath::Max(0.05f, WalkSeq->GetPlayLength());
+		FAnimExtractContext WalkCtx(static_cast<double>(WalkTime), false);
+		WalkCtx.bLooping = true;
+		WalkSeq->GetAnimationPose(WalkPoseData, WalkCtx);
+
+		if (RunBlendAlpha > 0.01f && RunSeq && RunSeq != WalkSeq && RunSeq->GetSkeleton() == ProxySkel)
+		{
+			FPoseContext RunContext(Output);
+			RunContext.ResetToRefPose();
+			FAnimationPoseData RunPoseData(RunContext);
+			const float RunTime = LocomotionPhase * FMath::Max(0.05f, RunSeq->GetPlayLength());
+			FAnimExtractContext RunCtx(static_cast<double>(RunTime), false);
+			RunCtx.bLooping = true;
+			RunSeq->GetAnimationPose(RunPoseData, RunCtx);
+
+			const float SmoothRun = FMath::SmoothStep(0.0f, 1.0f, RunBlendAlpha);
+			// BlendTwoPosesTogetherInPlace blends A (weight 1-Alpha) and B (weight Alpha), so invert Alpha
+			FAnimationRuntime::BlendTwoPosesTogetherInPlace(WalkPoseData, RunPoseData, 1.0f - SmoothRun);
+		}
+
+		const float SmoothWalk = FMath::SmoothStep(0.0f, 1.0f, WalkBlendAlpha);
+		FAnimationRuntime::BlendTwoPosesTogetherInPlace(CurrentPoseData, WalkPoseData, 1.0f - SmoothWalk);
+
+		// Subtle physical corner banking & forward acceleration lean using character-space ref rotation
+		const float BankRollDeg = FMath::Clamp(SmoothedYawRate * 0.03f, -6.5f, 6.5f);
+		const float ForwardLeanDeg = RunBlendAlpha * 3.5f;
+		if (FMath::Abs(BankRollDeg) > 0.25f || ForwardLeanDeg > 0.2f)
+		{
+			const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+			const FReferenceSkeleton& RefSkel = ProxySkel->GetReferenceSkeleton();
+			auto ApplyCharSpaceSpineTilt = [&](const FName& BoneName, float Weight)
+			{
+				const int32 RawIdx = RefSkel.FindBoneIndex(BoneName);
+				if (RawIdx == INDEX_NONE) return;
+				const FCompactPoseBoneIndex CPIdx = Bones.GetCompactPoseIndexFromSkeletonIndex(RawIdx);
+				if (!CPIdx.IsValid()) return;
+
+				FQuat CumulRefRot = FQuat::Identity;
+				for (FCompactPoseBoneIndex Cur = CPIdx; Cur.IsValid(); Cur = Bones.GetParentBoneIndex(Cur))
+				{
+					CumulRefRot = Output.Pose.GetRefPose(Cur).GetRotation() * CumulRefRot;
+				}
+				const FQuat CharDelta(FRotator(-ForwardLeanDeg * Weight, 0.0f, BankRollDeg * Weight));
+				const FQuat LocalDelta = CumulRefRot.Inverse() * CharDelta * CumulRefRot;
+				FTransform& BoneXf = Output.Pose[CPIdx];
+				BoneXf.SetRotation((BoneXf.GetRotation() * LocalDelta).GetNormalized());
+			};
+			ApplyCharSpaceSpineTilt(TEXT("Spine"), 0.5f);
+			ApplyCharSpaceSpineTilt(TEXT("Spine_Upper"), 0.5f);
+		}
 	}
 
 	// Defense-in-depth: living characters/creatures never tip over on Root bone
@@ -272,6 +392,7 @@ void UIWCharacterAnimInstance::DestroyAnimInstanceProxy(FAnimInstanceProxy* InPr
 void UIWCharacterAnimInstance::SetClipSet(const TMap<FName, UAnimSequence*>& InClips, float InitialIdlePhaseNormalized)
 {
 	IdleAnim = FindClipByPriority(InClips, {TEXT("idle")});
+	CombatIdleAnim = FindClipByPriority(InClips, {TEXT("idle_combat"), TEXT("sword_idle"), TEXT("idle")});
 	IdleFidget1Anim = FindClipByPriority(InClips, {TEXT("idle_glance")});
 	IdleFidget2Anim = FindClipByPriority(InClips, {TEXT("idle_shift")});
 	WalkAnim = FindClipByPriority(InClips, {TEXT("walk"), TEXT("run")});
@@ -302,10 +423,30 @@ void UIWCharacterAnimInstance::SetClipSet(const TMap<FName, UAnimSequence*>& InC
 	bPendingClipReset = true;
 }
 
+void UIWCharacterAnimInstance::UpdateLocomotion(float SpeedCmPerSec, float YawRateDegPerSec, float RemainingDistCm, bool bInInCombat, float InHeightScale)
+{
+	CurrentMoveSpeed = FMath::Max(0.0f, SpeedCmPerSec);
+	CurrentYawRate = YawRateDegPerSec;
+	CurrentRemainingDist = RemainingDistCm;
+	bInCombat = bInInCombat;
+	HeightScale = FMath::Clamp(InHeightScale, 0.55f, 1.55f);
+	bMoving = (CurrentMoveSpeed > 15.0f);
+}
+
 void UIWCharacterAnimInstance::SetMoving(bool bInMoving, float SpeedCmPerSec)
 {
-	bMoving = bInMoving;
-	CurrentMoveSpeed = SpeedCmPerSec;
+	UpdateLocomotion(bInMoving ? SpeedCmPerSec : 0.0f, 0.0f, 0.0f, bInCombat, HeightScale);
+}
+
+bool UIWCharacterAnimInstance::ConsumeFootstepEvent(float& OutStrideIntensity)
+{
+	if (bHasPendingFootstep)
+	{
+		bHasPendingFootstep = false;
+		OutStrideIntensity = PendingFootstepIntensity;
+		return true;
+	}
+	return false;
 }
 
 void UIWCharacterAnimInstance::TriggerAction(const FString& ActionType)
@@ -339,23 +480,13 @@ bool UIWCharacterAnimInstance::HasAnyClips() const
 	return IdleAnim != nullptr || WalkAnim != nullptr || AttackMeleeAnim != nullptr || CastSpellAnim != nullptr;
 }
 
-UAnimSequence* UIWCharacterAnimInstance::ResolveLocomotionSequence(float& OutPlayRate) const
+UAnimSequence* UIWCharacterAnimInstance::ResolveBaseIdleSequence() const
 {
-	if (bMoving)
+	if (bInCombat && CombatIdleAnim)
 	{
-		if (CurrentMoveSpeed > 420.0f && RunAnim)
-		{
-			OutPlayRate = 1.08f;
-			return RunAnim;
-		}
-		if (WalkAnim)
-		{
-			OutPlayRate = 1.15f;
-			return WalkAnim;
-		}
+		return CombatIdleAnim.Get();
 	}
-	OutPlayRate = 1.0f;
-	return IdleAnim;
+	return IdleAnim.Get();
 }
 
 UAnimSequence* UIWCharacterAnimInstance::ResolveActionSequence(const FString& ActionType, bool& bOutLoop, float& OutBlendTime) const
