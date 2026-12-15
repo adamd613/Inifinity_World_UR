@@ -48,6 +48,9 @@ void AIWPlayerController::BeginPlay()
 			Bridge->OnHealthChecked.AddDynamic(this, &AIWPlayerController::HandleHealthChecked);
 			Bridge->OnDiceRollReceived.AddDynamic(this, &AIWPlayerController::HandleDiceRollReceived);
 			Bridge->OnPremiseGenerated.AddDynamic(this, &AIWPlayerController::HandlePremiseGenerated);
+			Bridge->OnTacticalQueryUpdated.AddDynamic(this, &AIWPlayerController::HandleTacticalQueryUpdated);
+			Bridge->OnXpAwarded.AddDynamic(this, &AIWPlayerController::HandleXpAwarded);
+			Bridge->OnFleeAssessmentReceived.AddDynamic(this, &AIWPlayerController::HandleFleeAssessmentReceived);
 
 			if (GEngine && GEngine->GameViewport)
 			{
@@ -163,6 +166,9 @@ void AIWPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Bridge->OnHealthChecked.RemoveDynamic(this, &AIWPlayerController::HandleHealthChecked);
 			Bridge->OnDiceRollReceived.RemoveDynamic(this, &AIWPlayerController::HandleDiceRollReceived);
 			Bridge->OnPremiseGenerated.RemoveDynamic(this, &AIWPlayerController::HandlePremiseGenerated);
+			Bridge->OnTacticalQueryUpdated.RemoveDynamic(this, &AIWPlayerController::HandleTacticalQueryUpdated);
+			Bridge->OnXpAwarded.RemoveDynamic(this, &AIWPlayerController::HandleXpAwarded);
+			Bridge->OnFleeAssessmentReceived.RemoveDynamic(this, &AIWPlayerController::HandleFleeAssessmentReceived);
 		}
 	}
 
@@ -181,6 +187,7 @@ void AIWPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AIWPlayerController::HandleHotkeyWorldMap);
 		InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AIWPlayerController::HandleHotkeySkills);
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AIWPlayerController::HandleHotkeyEscape);
+		InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AIWPlayerController::HandleRightClick);
 	}
 }
 
@@ -226,10 +233,86 @@ void AIWPlayerController::HandleHotkeySkills()
 
 void AIWPlayerController::HandleHotkeyEscape()
 {
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UIWGameBridgeSubsystem* Bridge = GI->GetSubsystem<UIWGameBridgeSubsystem>())
+		{
+			if (!Bridge->ArmedAbilityId.IsEmpty())
+			{
+				Bridge->ClearArmedAbility();
+				if (HudWidget.IsValid()) HudWidget->RefreshAll();
+				return;
+			}
+		}
+	}
 	if (HudWidget.IsValid())
 	{
 		HudWidget->CloseActiveOverlayOrDrawer();
 	}
+}
+
+void AIWPlayerController::HandleRightClick()
+{
+	if (!HudWidget.IsValid() || !HudWidget->IsGameplayHudActive())
+	{
+		return;
+	}
+	UGameInstance* GI = GetGameInstance();
+	UIWGameBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UIWGameBridgeSubsystem>() : nullptr;
+	AIWSceneBuilderActor* Builder = GetSceneBuilder();
+	if (!Bridge || !Builder || Bridge->CurrentScene.Id.IsEmpty())
+	{
+		return;
+	}
+
+	if (!Bridge->ArmedAbilityId.IsEmpty())
+	{
+		Bridge->ClearArmedAbility();
+		HudWidget->RefreshAll();
+		return;
+	}
+
+	int32 CellX = 0, CellZ = 0;
+	FVector HitLoc = FVector::ZeroVector;
+	if (!RaycastCursorToGridCell(CellX, CellZ, HitLoc))
+	{
+		HudWidget->HideQuickInteractPopover();
+		return;
+	}
+
+	FIWEntity HitEnt;
+	if (Builder->FindEntityAtCell(CellX, CellZ, HitEnt) && HitEnt.Faction != TEXT("party"))
+	{
+		FIWQuickInteractContext Ctx;
+		Ctx.bValid = true;
+		Ctx.Kind = (HitEnt.Faction == TEXT("enemy") || HitEnt.bIsHostile) ? TEXT("enemy") : TEXT("npc");
+		Ctx.TargetId = HitEnt.Id;
+		Ctx.Title = HitEnt.Name;
+		Ctx.Subtitle = FString::Printf(TEXT("Lv %d %s · HP %d/%d · AC %d"), FMath::Max(1, HitEnt.Level), *HitEnt.Archetype, HitEnt.Hp, HitEnt.MaxHp, HitEnt.Defense);
+		Ctx.CellX = CellX;
+		Ctx.CellZ = CellZ;
+		HudWidget->ShowQuickInteractPopover(Ctx);
+		return;
+	}
+
+	FIWInteractable HitObj;
+	if (Builder->FindInteractableAtCell(CellX, CellZ, HitObj))
+	{
+		FIWQuickInteractContext Ctx;
+		Ctx.bValid = true;
+		Ctx.Kind = TEXT("interactable");
+		Ctx.TargetId = HitObj.Id;
+		Ctx.Title = HitObj.Name.IsEmpty() ? HitObj.Type : HitObj.Name;
+		Ctx.Subtitle = HitObj.Description;
+		Ctx.CellX = CellX;
+		Ctx.CellZ = CellZ;
+		Ctx.InteractableType = HitObj.Type;
+		Ctx.InteractableState = HitObj.State;
+		HudWidget->ShowQuickInteractPopover(Ctx);
+		return;
+	}
+
+	HudWidget->HideQuickInteractPopover();
 }
 
 AIWSceneBuilderActor* AIWPlayerController::GetSceneBuilder() const
@@ -283,6 +366,14 @@ void AIWPlayerController::PlayerTick(float DeltaTime)
 			LastHoveredZ = CellZ;
 			Builder->UpdateHoverTile(CellX, CellZ, true);
 
+			if (UGameInstance* GI = GetGameInstance())
+			{
+				if (UIWGameBridgeSubsystem* Bridge = GI->GetSubsystem<UIWGameBridgeSubsystem>())
+				{
+					Bridge->RequestTacticalQuery(CellX, CellZ);
+				}
+			}
+
 			if (HudWidget.IsValid())
 			{
 				FIWEntity HoveredEnt;
@@ -333,6 +424,10 @@ void AIWPlayerController::HandleSelectOrMove()
 	{
 		return;
 	}
+	if (HudWidget.IsValid())
+	{
+		HudWidget->HideQuickInteractPopover();
+	}
 
 	int32 CellX = 0;
 	int32 CellZ = 0;
@@ -359,7 +454,7 @@ void AIWPlayerController::HandleSelectOrMove()
 		{
 			Bridge->SelectHero(HitEnt.Id);
 		}
-		else if (HitEnt.Faction == TEXT("enemy"))
+		else if (HitEnt.Faction == TEXT("enemy") || HitEnt.bIsHostile)
 		{
 			if (HudWidget.IsValid())
 			{
@@ -481,5 +576,29 @@ void AIWPlayerController::HandlePremiseGenerated(const FString& Title, const FSt
 	if (HudWidget.IsValid())
 	{
 		HudWidget->HandlePremiseGenerated(Title, Text, Theme);
+	}
+}
+
+void AIWPlayerController::HandleTacticalQueryUpdated(const TArray<FIWGridPoint>& ReachableCells, const TArray<FIWGridPoint>& PathCells, const TArray<FIWGridPoint>& RangeCells, const TArray<FIWGridPoint>& AoECells, const FIWTacticalHoverPreview& HoverPreview)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->UpdateTacticalHover(HoverPreview);
+	}
+}
+
+void AIWPlayerController::HandleXpAwarded(int32 XpAmount, const TArray<FString>& LevelUpReadyIds)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->ShowXpToast(XpAmount, LevelUpReadyIds);
+	}
+}
+
+void AIWPlayerController::HandleFleeAssessmentReceived(const FIWFleeAssessment& Assessment)
+{
+	if (HudWidget.IsValid())
+	{
+		HudWidget->ShowFleeModal(Assessment);
 	}
 }

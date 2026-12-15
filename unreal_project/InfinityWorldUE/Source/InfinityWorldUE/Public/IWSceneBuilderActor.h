@@ -99,6 +99,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Scene")
 	UInstancedStaticMeshComponent* WallISM;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Tactical")
+	UInstancedStaticMeshComponent* ReachableTilesISM;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Tactical")
+	UInstancedStaticMeshComponent* PathDotsISM;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Tactical")
+	UInstancedStaticMeshComponent* RangeOverlayISM;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Tactical")
+	UInstancedStaticMeshComponent* AoEPreviewISM;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "InfinityWorld|Cursor")
 	UStaticMeshComponent* HoverTileComp;
 
@@ -194,6 +206,7 @@ private:
 
 	TMap<FString, USceneComponent*> EntityRoots;
 	TMap<FString, FVector> EntityMoveTargets;
+	TMap<FString, TArray<FVector>> EntityMoveWaypoints;
 	TMap<FString, FIWEntityAnimState> EntityAnimStates;
 	TMap<USkeleton*, TMap<FName, UAnimSequence*>> SkeletonClipCache;
 	TArray<FIWFlickerLight> FlickerLights;
@@ -222,6 +235,14 @@ private:
 
 	UFUNCTION()
 	void HandleFloatingTextRequested(int32 CellX, int32 CellZ, const FString& Text, const FString& ColorHex);
+
+	UFUNCTION()
+	void HandleTacticalQueryUpdated(const TArray<FIWGridPoint>& ReachableCells, const TArray<FIWGridPoint>& PathCells, const TArray<FIWGridPoint>& RangeCells, const TArray<FIWGridPoint>& AoECells, const FIWTacticalHoverPreview& HoverPreview);
+
+	UFUNCTION()
+	void HandleEntityPathMoved(const FString& EntityId, const TArray<FIWGridPoint>& PathCells);
+
+	void EnsureOverlayMaterials();
 
 	void HideStaticShowcaseActors();
 	void RecenterCameraOnScene(const FIWSceneBlueprint& Blueprint);

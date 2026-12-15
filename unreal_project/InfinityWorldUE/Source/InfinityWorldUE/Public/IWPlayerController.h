@@ -53,6 +53,7 @@ private:
 	void HandleHotkeyWorldMap();
 	void HandleHotkeySkills();
 	void HandleHotkeyEscape();
+	void HandleRightClick();
 
 	AIWSceneBuilderActor* GetSceneBuilder() const;
 
@@ -82,4 +83,13 @@ private:
 
 	UFUNCTION()
 	void HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme);
+
+	UFUNCTION()
+	void HandleTacticalQueryUpdated(const TArray<FIWGridPoint>& ReachableCells, const TArray<FIWGridPoint>& PathCells, const TArray<FIWGridPoint>& RangeCells, const TArray<FIWGridPoint>& AoECells, const FIWTacticalHoverPreview& HoverPreview);
+
+	UFUNCTION()
+	void HandleXpAwarded(int32 XpAmount, const TArray<FString>& LevelUpReadyIds);
+
+	UFUNCTION()
+	void HandleFleeAssessmentReceived(const FIWFleeAssessment& Assessment);
 };

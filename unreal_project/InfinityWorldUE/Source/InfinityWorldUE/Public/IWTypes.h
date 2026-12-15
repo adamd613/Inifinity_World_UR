@@ -552,6 +552,135 @@ struct INFINITYWORLDUE_API FIWActionAnimEvent
 };
 
 USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWTacticalHoverPreview
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	bool bValid = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString TargetEntityId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString TargetName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString AbilityName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	int32 HitChancePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString EstimatedDamage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString Mode;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	bool bInRange = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	bool bBlocked = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString BlockedReason;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	TArray<FString> Tags;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	int32 DistFt = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	FString SurfaceWarning;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	int32 CellX = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Tactical")
+	int32 CellZ = 0;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWFleeAssessment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bValid = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bCanFlee = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bIsActorsTurn = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bHasAction = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bIsDisengaged = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 AdjacentFoeCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 LivingFoeCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	int32 EscapeDc = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bHasAdvantage = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString DcBreakdown;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString PreviousSceneName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	FString Reason;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWQuickInteractContext
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	bool bValid = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString Kind;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString TargetId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString Subtitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	int32 CellX = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	int32 CellZ = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString InteractableType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	FString InteractableState;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Interact")
+	int32 TrapDC = 12;
+};
+
+USTRUCT(BlueprintType)
 struct INFINITYWORLDUE_API FIWRollRecord
 {
 	GENERATED_BODY()

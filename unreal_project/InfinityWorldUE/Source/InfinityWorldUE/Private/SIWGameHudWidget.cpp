@@ -2101,54 +2101,301 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 		]
 
 		// ═══════════════════════════════════════════════════════════════════════
-		// MODE 4: DRAMATIC D20 DICE ROLL BANNER OVERLAY
+		// MODE 4: INTERACTIVE D20 DICE ROLL BANNER + INSPIRATION REROLL
 		// ═══════════════════════════════════════════════════════════════════════
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Top)
-		.Padding(FMargin(0.0f, 88.0f, 0.0f, 0.0f))
+		.Padding(FMargin(0.0f, 92.0f, 0.0f, 0.0f))
 		[
 			SAssignNew(DiceBannerRoot, SBorder)
 			.Visibility(EVisibility::Collapsed)
 			.BorderImage(LandingCardBrush.Get())
-			.Padding(FMargin(24.0f, 12.0f))
+			.Padding(FMargin(22.0f, 12.0f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 16.0f, 0.0f))
+					[
+						SNew(SBorder)
+						.BorderImage(PortraitFrameBrush.Get())
+						.Padding(FMargin(14.0f, 6.0f))
+						[
+							SAssignNew(DiceTotalText, STextBlock)
+							.Text(FText::FromString(TEXT("20")))
+							.Font(MakeTitleFont(26, true))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SAssignNew(DiceTitleText, STextBlock)
+							.Text(FText::FromString(TEXT("Brannoc — Persuasion Check")))
+							.Font(MakeTitleFont(12, false))
+							.ColorAndOpacity(FSlateColor(IvoryText))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f))
+						[
+							SAssignNew(DiceBreakdownText, STextBlock)
+							.Text(FText::FromString(TEXT("d20 (16) + 4  ·  vs DC 14")))
+							.Font(MakeHudFont(false, 10))
+							.ColorAndOpacity(FSlateColor(MutedText))
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SAssignNew(DiceOutcomeText, STextBlock)
+							.Text(FText::FromString(TEXT("SUCCESS")))
+							.Font(MakeHudFont(true, 10))
+							.ColorAndOpacity(FSlateColor(FLinearColor(0.36f, 0.90f, 0.56f, 1.0f)))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(FMargin(12.0f, 0.0f, 0.0f, 0.0f))
+					[
+						SNew(SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnDismissDiceBannerClicked)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("✕")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText))
+						]
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+				[
+					SAssignNew(DiceInspirationBtn, SButton)
+					.Visibility(EVisibility::Collapsed)
+					.ButtonStyle(&PrimaryGoldButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnSpendInspirationRerollClicked)
+					[
+						SAssignNew(DiceInspirationBtnText, STextBlock)
+						.Text(FText::FromString(TEXT("★ Spend Inspiration to Reroll (Adv)")))
+						.Font(MakeHudFont(true, 9))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// TACTICAL HOVER HIT/RANGE HUD (Top-Center, Non-Blocking)
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Top)
+		.Padding(FMargin(0.0f, 68.0f, 0.0f, 0.0f))
+		[
+			SAssignNew(TacticalHoverBox, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(ObsidianPanelBrush.Get())
+			.Padding(FMargin(14.0f, 7.0f))
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 16.0f, 0.0f))
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 14.0f, 0.0f))
 				[
-					SNew(SBorder)
-					.BorderImage(PortraitFrameBrush.Get())
-					.Padding(FMargin(14.0f, 6.0f))
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SAssignNew(DiceTotalText, STextBlock)
-						.Text(FText::FromString(TEXT("20")))
-						.Font(MakeTitleFont(26, true))
+						SAssignNew(TacticalHoverTitleText, STextBlock)
+						.Text(FText::FromString(TEXT("Cleaving Strike -> Skeleton")))
+						.Font(MakeHudFont(true, 10))
+						.ColorAndOpacity(FSlateColor(IvoryText))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SAssignNew(TacticalHoverSubText, STextBlock)
+						.Text(FText::FromString(TEXT("Damage: 1d8+3")))
+						.Font(MakeHudFont(false, 9))
+						.ColorAndOpacity(FSlateColor(MutedText))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SAssignNew(TacticalHoverTagsText, STextBlock)
+						.Text(FText::FromString(TEXT("")))
+						.Font(MakeHudFont(true, 8))
 						.ColorAndOpacity(FSlateColor(GoldText))
 					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
+					SAssignNew(TacticalHoverPctText, STextBlock)
+					.Text(FText::FromString(TEXT("75%")))
+					.Font(MakeTitleFont(18, true))
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.36f, 0.90f, 0.56f, 1.0f)))
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// XP & LEVEL-UP TOAST BANNER (Top-Right)
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Top)
+		.Padding(FMargin(0.0f, 68.0f, 18.0f, 0.0f))
+		[
+			SAssignNew(XpToastRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(CardSelectedBrush.Get())
+			.Padding(FMargin(14.0f, 8.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 10.0f, 0.0f))
+				[
+					SAssignNew(XpToastTitleText, STextBlock)
+					.Text(FText::FromString(TEXT("+100 XP")))
+					.Font(MakeTitleFont(12, true))
+					.ColorAndOpacity(FSlateColor(GoldText))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SAssignNew(XpLevelUpActionBtn, SButton)
+					.Visibility(EVisibility::Collapsed)
+					.ButtonStyle(&PrimaryGoldButtonStyle)
+					.OnClicked(this, &SIWGameHudWidget::OnXpToastLevelUpClicked)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("LEVEL UP!")))
+						.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// RIGHT-CLICK QUICK-INTERACT CONTEXT POPOVER
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SAssignNew(QuickInteractRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(LandingCardBrush.Get())
+			.Padding(FMargin(16.0f, 12.0f))
+			[
+				SNew(SBox).WidthOverride(290.0f)
+				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
 					[
-						SAssignNew(DiceTitleText, STextBlock)
-						.Text(FText::FromString(TEXT("Brannoc — Persuasion Check")))
-						.Font(MakeTitleFont(12, false))
-						.ColorAndOpacity(FSlateColor(IvoryText))
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+						[
+							SAssignNew(QuickInteractTitleText, STextBlock)
+							.Text(FText::FromString(TEXT("Target")))
+							.Font(MakeTitleFont(12, true))
+							.ColorAndOpacity(FSlateColor(GoldText))
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SButton)
+							.ButtonStyle(&GhostButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnCloseQuickInteractClicked)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("✕")))
+								.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText))
+							]
+						]
 					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f))
+					+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
 					[
-						SAssignNew(DiceBreakdownText, STextBlock)
-						.Text(FText::FromString(TEXT("d20 (16) + 4  ·  vs DC 14")))
-						.Font(MakeHudFont(false, 10))
+						SAssignNew(QuickInteractSubtitleText, STextBlock)
+						.Text(FText::FromString(TEXT("")))
+						.Font(MakeHudFont(false, 9))
 						.ColorAndOpacity(FSlateColor(MutedText))
+						.AutoWrapText(true)
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SAssignNew(DiceOutcomeText, STextBlock)
-						.Text(FText::FromString(TEXT("SUCCESS")))
-						.Font(MakeHudFont(true, 10))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.36f, 0.90f, 0.56f, 1.0f)))
+						SAssignNew(QuickInteractActionsBox, SVerticalBox)
+					]
+				]
+			]
+		]
+
+		// ═══════════════════════════════════════════════════════════════════════
+		// TACTICAL COMBAT RETREAT (FLEE) MODAL
+		// ═══════════════════════════════════════════════════════════════════════
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SAssignNew(FleeModalRoot, SBorder)
+			.Visibility(EVisibility::Collapsed)
+			.BorderImage(DimBackdropBrush.Get())
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(480.0f)
+				[
+					SNew(SBorder).BorderImage(LandingCardBrush.Get()).Padding(FMargin(24.0f, 20.0f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("TACTICAL COMBAT RETREAT")))
+								.Font(MakeTitleFont(16, true))
+								.ColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.62f, 0.60f, 1.0f)))
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCancelFleeClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("✕"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(MutedText)) ]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						[
+							SAssignNew(FleeHeaderMetaText, STextBlock)
+							.Text(FText::FromString(TEXT("Agility Escape Check vs DC 12")))
+							.Font(MakeHudFont(true, 10))
+							.ColorAndOpacity(FSlateColor(GoldText))
+							.AutoWrapText(true)
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+						[
+							SNew(SBorder).BorderImage(CardNormalBrush.Get()).Padding(FMargin(12.0f, 10.0f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 4.0f))
+								[
+									SAssignNew(FleeStatusText, STextBlock)
+									.Text(FText::FromString(TEXT("Costs 1 Action · Disengage for Advantage")))
+									.Font(MakeHudFont(true, 10))
+									.ColorAndOpacity(FSlateColor(IvoryText))
+									.AutoWrapText(true)
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SAssignNew(FleeBreakdownText, STextBlock)
+									.Text(FText::FromString(TEXT("Base DC 10")))
+									.Font(MakeHudFont(false, 9))
+									.ColorAndOpacity(FSlateColor(MutedText))
+									.AutoWrapText(true)
+								]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+							[
+								SNew(SButton).ButtonStyle(&GhostButtonStyle).OnClicked(this, &SIWGameHudWidget::OnCancelFleeClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Stay & Fight"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText)) ]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(6.0f, 0.0f, 0.0f, 0.0f))
+							[
+								SAssignNew(FleeConfirmBtn, SButton).ButtonStyle(&CrimsonActionButtonStyle).OnClicked(this, &SIWGameHudWidget::OnConfirmFleeClicked)
+								[ SNew(STextBlock).Text(FText::FromString(TEXT("Retreat to Camp"))).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.88f, 0.86f, 1.0f))) ]
+							]
+						]
 					]
 				]
 			]
@@ -2362,6 +2609,12 @@ void SIWGameHudWidget::SetHealthStatus(bool bOnline)
 void SIWGameHudWidget::SetHudMode(EIWHudMode NewMode)
 {
 	CurrentMode = NewMode;
+	if (NewMode != EIWHudMode::Playing)
+	{
+		if (TacticalHoverBox.IsValid()) TacticalHoverBox->SetVisibility(EVisibility::Collapsed);
+		if (QuickInteractRoot.IsValid()) QuickInteractRoot->SetVisibility(EVisibility::Collapsed);
+		if (FleeModalRoot.IsValid()) FleeModalRoot->SetVisibility(EVisibility::Collapsed);
+	}
 	if (LandingRoot.IsValid())
 	{
 		LandingRoot->SetVisibility(NewMode == EIWHudMode::Landing ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
@@ -2845,23 +3098,24 @@ void SIWGameHudWidget::RefreshAll()
 		if (SelectedHero && SelectedHero->Abilities.Num() > 0)
 		{
 			const FLinearColor AbilityGold(0.96f, 0.84f, 0.44f, 1.0f);
-			const int32 MaxAbil = FMath::Min(4, SelectedHero->Abilities.Num());
+			const int32 MaxAbil = FMath::Min(5, SelectedHero->Abilities.Num());
 			for (int32 i = 0; i < MaxAbil; ++i)
 			{
 				const FString AbilId = SelectedHero->Abilities[i];
 				const FString Label = FormatDisplayLabel(AbilId);
+				const bool bIsArmed = (!Bridge->ArmedAbilityId.IsEmpty() && Bridge->ArmedAbilityId == AbilId);
 				ClassAbilitiesRowBox->AddSlot()
 					.AutoWidth()
 					.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
 					[
 						SNew(SButton)
-						.ButtonStyle(&PillSelectedButtonStyle)
+						.ButtonStyle(bIsArmed ? &CrimsonActionButtonStyle : &PillSelectedButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnClassAbilityClicked, AbilId)
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(Label))
+							.Text(FText::FromString(bIsArmed ? FString::Printf(TEXT("* %s"), *Label) : Label))
 							.Font(MakeHudFont(true, 10))
-							.ColorAndOpacity(FSlateColor(AbilityGold))
+							.ColorAndOpacity(FSlateColor(bIsArmed ? FLinearColor(0.98f, 0.94f, 0.88f, 1.0f) : AbilityGold))
 						]
 					];
 			}
@@ -4230,11 +4484,21 @@ void SIWGameHudWidget::Tick(const FGeometry& AllottedGeometry, const double InCu
 			DiceBannerRoot->SetVisibility(EVisibility::Collapsed);
 		}
 	}
+	if (XpToastRemainingSec > 0.0f)
+	{
+		XpToastRemainingSec -= InDeltaTime;
+		if (XpToastRemainingSec <= 0.0f && XpToastRoot.IsValid())
+		{
+			XpToastRemainingSec = 0.0f;
+			XpToastRoot->SetVisibility(EVisibility::Collapsed);
+		}
+	}
 }
 
 void SIWGameHudWidget::ShowDiceRollBanner(const FIWRollRecord& Roll)
 {
 	if (!DiceBannerRoot.IsValid()) return;
+	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
 
 	if (DiceTotalText.IsValid())
 	{
@@ -4273,8 +4537,18 @@ void SIWGameHudWidget::ShowDiceRollBanner(const FIWRollRecord& Roll)
 		}
 	}
 
-	DiceBannerRemainingSec = 4.5f;
-	DiceBannerRoot->SetVisibility(EVisibility::SelfHitTestInvisible);
+	const bool bCanReroll = Bridge && Bridge->PartyInspiration > 0 && !Roll.bCritical && Roll.bHasDC && !Roll.Label.Contains(TEXT("[Inspired]"));
+	if (DiceInspirationBtn.IsValid())
+	{
+		DiceInspirationBtn->SetVisibility(bCanReroll ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (DiceInspirationBtnText.IsValid() && bCanReroll)
+	{
+		DiceInspirationBtnText->SetText(FText::FromString(FString::Printf(TEXT("★ Spend Inspiration to Reroll (%d Left)"), Bridge->PartyInspiration)));
+	}
+
+	DiceBannerRemainingSec = bCanReroll ? 7.5f : 4.5f;
+	DiceBannerRoot->SetVisibility(bCanReroll ? EVisibility::Visible : EVisibility::SelfHitTestInvisible);
 }
 
 void SIWGameHudWidget::RefreshInitiativeBar()
@@ -4340,23 +4614,24 @@ void SIWGameHudWidget::RefreshInitiativeBar()
 		if (SelectedHero && SelectedHero->Abilities.Num() > 0)
 		{
 			const FLinearColor AbilityGold(0.96f, 0.84f, 0.44f, 1.0f);
-			const int32 MaxAbil = FMath::Min(4, SelectedHero->Abilities.Num());
+			const int32 MaxAbil = FMath::Min(5, SelectedHero->Abilities.Num());
 			for (int32 i = 0; i < MaxAbil; ++i)
 			{
 				const FString AbilId = SelectedHero->Abilities[i];
 				const FString Label = FormatDisplayLabel(AbilId);
+				const bool bIsArmed = (!Bridge->ArmedAbilityId.IsEmpty() && Bridge->ArmedAbilityId == AbilId);
 				ClassAbilitiesRowBox->AddSlot()
 					.AutoWidth()
 					.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
 					[
 						SNew(SButton)
-						.ButtonStyle(&PillSelectedButtonStyle)
+						.ButtonStyle(bIsArmed ? &CrimsonActionButtonStyle : &PillSelectedButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnClassAbilityClicked, AbilId)
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(Label))
+							.Text(FText::FromString(bIsArmed ? FString::Printf(TEXT("* %s"), *Label) : Label))
 							.Font(MakeHudFont(true, 10))
-							.ColorAndOpacity(FSlateColor(AbilityGold))
+							.ColorAndOpacity(FSlateColor(bIsArmed ? FLinearColor(0.98f, 0.94f, 0.88f, 1.0f) : AbilityGold))
 						]
 					];
 			}
@@ -5096,7 +5371,8 @@ FReply SIWGameHudWidget::OnOpenCampClicked()
 		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.45f);
 		if (Bridge->CurrentCombat.bActive)
 		{
-			Bridge->GoToCampSanctuary(true);
+			Bridge->RequestFleeAssessment();
+			return FReply::Handled();
 		}
 		else if (Bridge->CurrentScene.bIsCamp)
 		{
@@ -5123,9 +5399,274 @@ FReply SIWGameHudWidget::OnFleeCombatClicked()
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
 		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
-		Bridge->GoToCampSanctuary(true);
+		Bridge->RequestFleeAssessment();
 	}
-	SetHudMode(EIWHudMode::Playing);
+	return FReply::Handled();
+}
+
+void SIWGameHudWidget::UpdateTacticalHover(const FIWTacticalHoverPreview& Preview)
+{
+	if (!TacticalHoverBox.IsValid()) return;
+	if (!Preview.bValid || CurrentMode != EIWHudMode::Playing)
+	{
+		TacticalHoverBox->SetVisibility(EVisibility::Collapsed);
+		return;
+	}
+
+	if (!Preview.TargetName.IsEmpty())
+	{
+		if (TacticalHoverTitleText.IsValid())
+		{
+			TacticalHoverTitleText->SetText(FText::FromString(FString::Printf(TEXT("%s -> %s"), *Preview.AbilityName, *Preview.TargetName)));
+		}
+		if (TacticalHoverSubText.IsValid())
+		{
+			const FString Sub = Preview.bBlocked
+				? (Preview.BlockedReason.IsEmpty() ? TEXT("Blocked by Terrain") : Preview.BlockedReason)
+				: (!Preview.bInRange ? FString::Printf(TEXT("Out of range (%dft)"), Preview.DistFt)
+					: FString::Printf(TEXT("Est: %s  ·  %dft"), *Preview.EstimatedDamage, Preview.DistFt));
+			TacticalHoverSubText->SetText(FText::FromString(Sub));
+		}
+		if (TacticalHoverPctText.IsValid())
+		{
+			const FString PctStr = Preview.bBlocked ? TEXT("BLK") : (!Preview.bInRange ? TEXT("FAR") : FString::Printf(TEXT("%d%%"), Preview.HitChancePct));
+			const FLinearColor PctCol = (Preview.bBlocked || !Preview.bInRange)
+				? FLinearColor(0.96f, 0.44f, 0.44f, 1.0f)
+				: (Preview.HitChancePct >= 75 ? FLinearColor(0.30f, 0.90f, 0.56f, 1.0f)
+					: (Preview.HitChancePct >= 50 ? FLinearColor(0.98f, 0.78f, 0.30f, 1.0f) : FLinearColor(0.96f, 0.46f, 0.48f, 1.0f)));
+			TacticalHoverPctText->SetText(FText::FromString(PctStr));
+			TacticalHoverPctText->SetColorAndOpacity(FSlateColor(PctCol));
+		}
+		if (TacticalHoverTagsText.IsValid())
+		{
+			TArray<FString> Combined = Preview.Tags;
+			if (!Preview.SurfaceWarning.IsEmpty()) Combined.Add(Preview.SurfaceWarning);
+			TacticalHoverTagsText->SetText(FText::FromString(FString::Join(Combined, TEXT(" · "))));
+		}
+	}
+	else
+	{
+		if (TacticalHoverTitleText.IsValid())
+		{
+			TacticalHoverTitleText->SetText(FText::FromString(FString::Printf(TEXT("Move -> (%d, %d)"), Preview.CellX, Preview.CellZ)));
+		}
+		if (TacticalHoverSubText.IsValid())
+		{
+			TacticalHoverSubText->SetText(FText::FromString(Preview.SurfaceWarning.IsEmpty() ? TEXT("Walkable path") : Preview.SurfaceWarning));
+		}
+		if (TacticalHoverPctText.IsValid())
+		{
+			TacticalHoverPctText->SetText(FText::FromString(FString::Printf(TEXT("%dft"), Preview.DistFt)));
+			TacticalHoverPctText->SetColorAndOpacity(FSlateColor(!Preview.SurfaceWarning.IsEmpty() ? FLinearColor(0.98f, 0.52f, 0.24f, 1.0f) : FLinearColor(0.92f, 0.76f, 0.34f, 1.0f)));
+		}
+		if (TacticalHoverTagsText.IsValid())
+		{
+			TacticalHoverTagsText->SetText(FText::GetEmpty());
+		}
+	}
+
+	TacticalHoverBox->SetVisibility(EVisibility::SelfHitTestInvisible);
+}
+
+void SIWGameHudWidget::ShowQuickInteractPopover(const FIWQuickInteractContext& Ctx)
+{
+	if (!QuickInteractRoot.IsValid() || !QuickInteractActionsBox.IsValid()) return;
+	ActiveQuickInteractCtx = Ctx;
+	if (!Ctx.bValid)
+	{
+		QuickInteractRoot->SetVisibility(EVisibility::Collapsed);
+		return;
+	}
+
+	if (QuickInteractTitleText.IsValid()) QuickInteractTitleText->SetText(FText::FromString(Ctx.Title));
+	if (QuickInteractSubtitleText.IsValid()) QuickInteractSubtitleText->SetText(FText::FromString(Ctx.Subtitle));
+	QuickInteractActionsBox->ClearChildren();
+
+	auto AddBtn = [&](const FString& Label, const FString& ActId, const FButtonStyle* Style)
+	{
+		QuickInteractActionsBox->AddSlot().AutoHeight().Padding(FMargin(0.0f, 3.0f))
+		[
+			SNew(SButton)
+			.ButtonStyle(Style)
+			.OnClicked(this, &SIWGameHudWidget::OnQuickInteractActionClicked, ActId)
+			[
+				SNew(STextBlock).Text(FText::FromString(Label)).Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.93f, 0.87f, 1.0f)))
+			]
+		];
+	};
+
+	if (Ctx.Kind == TEXT("enemy"))
+	{
+		AddBtn(TEXT("⚔ Attack Target"), TEXT("attack"), &CrimsonActionButtonStyle);
+		AddBtn(TEXT("💬 Speak / Parley"), TEXT("talk"), &GhostButtonStyle);
+	}
+	else if (Ctx.Kind == TEXT("npc"))
+	{
+		AddBtn(TEXT("💬 Speak with NPC"), TEXT("talk"), &PrimaryGoldButtonStyle);
+		AddBtn(TEXT("⚔ Attack Target"), TEXT("attack"), &CrimsonActionButtonStyle);
+	}
+	else
+	{
+		const FString T = Ctx.InteractableType.ToLower();
+		const FString St = Ctx.InteractableState.ToLower();
+		if (T == TEXT("chest") || T == TEXT("corpse"))
+		{
+			if (St == TEXT("locked")) AddBtn(TEXT("🗝 Lockpick (Agility DC 13)"), TEXT("lockpick"), &PrimaryGoldButtonStyle);
+			else if (St != TEXT("open") && St != TEXT("used")) AddBtn(TEXT("💰 Take All Loot"), TEXT("loot"), &EmeraldActionButtonStyle);
+		}
+		else if (T == TEXT("bear_trap") || T == TEXT("tripwire") || T == TEXT("arcane_mine"))
+		{
+			AddBtn(TEXT("🖐 Disarm Trap"), TEXT("disarm"), &PrimaryGoldButtonStyle);
+		}
+		else if (T == TEXT("siege_ballista"))
+		{
+			AddBtn(TEXT("🏹 Fire Siege Ballista (3d8)"), TEXT("fire_ballista"), &CrimsonActionButtonStyle);
+		}
+		else
+		{
+			AddBtn(TEXT("👁 Interact / Trigger"), TEXT("inspect"), &ArcaneActionButtonStyle);
+		}
+		AddBtn(TEXT("✦ Examine with AI DM"), TEXT("ask_dm"), &GhostButtonStyle);
+	}
+
+	QuickInteractRoot->SetVisibility(EVisibility::Visible);
+}
+
+void SIWGameHudWidget::HideQuickInteractPopover()
+{
+	if (QuickInteractRoot.IsValid())
+	{
+		QuickInteractRoot->SetVisibility(EVisibility::Collapsed);
+	}
+}
+
+void SIWGameHudWidget::ShowXpToast(int32 XpAmount, const TArray<FString>& LevelUpReadyIds)
+{
+	if (!XpToastRoot.IsValid()) return;
+	PendingLevelUpHeroId = LevelUpReadyIds.Num() > 0 ? LevelUpReadyIds[0] : TEXT("");
+	if (XpAmount <= 0 && PendingLevelUpHeroId.IsEmpty()) return;
+
+	if (XpToastTitleText.IsValid())
+	{
+		const FString Msg = !PendingLevelUpHeroId.IsEmpty()
+			? FString::Printf(TEXT("+%d XP  ·  ★ LEVEL UP READY!"), XpAmount)
+			: FString::Printf(TEXT("+%d XP Gained"), XpAmount);
+		XpToastTitleText->SetText(FText::FromString(Msg));
+	}
+	if (XpLevelUpActionBtn.IsValid())
+	{
+		XpLevelUpActionBtn->SetVisibility(!PendingLevelUpHeroId.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	XpToastRemainingSec = 5.5f;
+	XpToastRoot->SetVisibility(EVisibility::Visible);
+}
+
+void SIWGameHudWidget::ShowFleeModal(const FIWFleeAssessment& Assessment)
+{
+	if (!FleeModalRoot.IsValid()) return;
+	ActiveFleeAssessment = Assessment;
+
+	if (FleeHeaderMetaText.IsValid())
+	{
+		const FString Adv = Assessment.bHasAdvantage ? TEXT(" (Advantage)") : TEXT("");
+		FleeHeaderMetaText->SetText(FText::FromString(
+			Assessment.LivingFoeCount > 0
+				? FString::Printf(TEXT("Costs 1 Action · Agility Escape Check vs DC %d%s (%d hostile%s)"),
+					Assessment.EscapeDc, *Adv, Assessment.LivingFoeCount, Assessment.LivingFoeCount == 1 ? TEXT("") : TEXT("s"))
+				: TEXT("No living hostiles — break away cleanly to Camp Sanctuary.")));
+	}
+	if (FleeStatusText.IsValid())
+	{
+		FString StatusMsg;
+		if (!Assessment.bCanFlee)
+		{
+			StatusMsg = Assessment.Reason.IsEmpty() ? TEXT("Cannot retreat right now (need turn + 1 Action).") : Assessment.Reason;
+		}
+		else if (Assessment.bIsDisengaged)
+		{
+			StatusMsg = TEXT("Disengaged — escaping cleanly without provoking Opportunity Attacks.");
+		}
+		else if (Assessment.AdjacentFoeCount > 0)
+		{
+			StatusMsg = FString::Printf(TEXT("WARNING: %d adjacent foe(s) will make Opportunity Attacks as you break away!"), Assessment.AdjacentFoeCount);
+		}
+		else
+		{
+			StatusMsg = TEXT("Clear escape lane — roll Agility check to retreat to Camp Sanctuary.");
+		}
+		FleeStatusText->SetText(FText::FromString(StatusMsg));
+	}
+	if (FleeBreakdownText.IsValid())
+	{
+		FleeBreakdownText->SetText(FText::FromString(Assessment.DcBreakdown));
+	}
+	if (FleeConfirmBtn.IsValid())
+	{
+		FleeConfirmBtn->SetEnabled(Assessment.bCanFlee);
+	}
+	FleeModalRoot->SetVisibility(EVisibility::Visible);
+}
+
+FReply SIWGameHudWidget::OnSpendInspirationRerollClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->SpendInspirationReroll();
+	}
+	if (DiceBannerRoot.IsValid())
+	{
+		DiceBannerRoot->SetVisibility(EVisibility::Collapsed);
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnDismissDiceBannerClicked()
+{
+	DiceBannerRemainingSec = 0.0f;
+	if (DiceBannerRoot.IsValid()) DiceBannerRoot->SetVisibility(EVisibility::Collapsed);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnQuickInteractActionClicked(FString ActionId)
+{
+	HideQuickInteractPopover();
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->ExecuteQuickInteract(ActiveQuickInteractCtx, ActionId);
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCloseQuickInteractClicked()
+{
+	HideQuickInteractPopover();
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnXpToastLevelUpClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->TriggerLevelUp(PendingLevelUpHeroId);
+	}
+	XpToastRemainingSec = 0.0f;
+	if (XpToastRoot.IsValid()) XpToastRoot->SetVisibility(EVisibility::Collapsed);
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnConfirmFleeClicked()
+{
+	if (FleeModalRoot.IsValid()) FleeModalRoot->SetVisibility(EVisibility::Collapsed);
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->ConfirmFleeCombat(TEXT("camp"));
+	}
+	return FReply::Handled();
+}
+
+FReply SIWGameHudWidget::OnCancelFleeClicked()
+{
+	if (FleeModalRoot.IsValid()) FleeModalRoot->SetVisibility(EVisibility::Collapsed);
 	return FReply::Handled();
 }
 
@@ -5286,6 +5827,12 @@ void SIWGameHudWidget::ToggleSkillsDrawer()
 
 void SIWGameHudWidget::CloseActiveOverlayOrDrawer()
 {
+	HideQuickInteractPopover();
+	if (FleeModalRoot.IsValid() && FleeModalRoot->GetVisibility() == EVisibility::Visible)
+	{
+		FleeModalRoot->SetVisibility(EVisibility::Collapsed);
+		return;
+	}
 	if (bSkillsDrawerOpen)
 	{
 		bSkillsDrawerOpen = false;

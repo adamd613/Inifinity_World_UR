@@ -22,6 +22,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnHealthChecked, bool, bOk, cons
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnDiceRollReceived, const FIWRollRecord&, Roll);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnPremiseGenerated, const FString&, Title, const FString&, Text, const FString&, Theme);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnFloatingTextRequested, int32, CellX, int32, CellZ, const FString&, Text, const FString&, ColorHex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FIWOnTacticalQueryUpdated, const TArray<FIWGridPoint>&, ReachableCells, const TArray<FIWGridPoint>&, PathCells, const TArray<FIWGridPoint>&, RangeCells, const TArray<FIWGridPoint>&, AoECells, const FIWTacticalHoverPreview&, HoverPreview);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnEntityPathMoved, const FString&, EntityId, const TArray<FIWGridPoint>&, PathCells);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnXpAwarded, int32, XpAmount, const TArray<FString>&, LevelUpReadyIds);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnFleeAssessmentReceived, const FIWFleeAssessment&, Assessment);
 
 /**
  * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
@@ -133,6 +137,18 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|VFX")
 	FIWOnFloatingTextRequested OnFloatingTextRequested;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Tactical")
+	FIWOnTacticalQueryUpdated OnTacticalQueryUpdated;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Tactical")
+	FIWOnEntityPathMoved OnEntityPathMoved;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|RPG")
+	FIWOnXpAwarded OnXpAwarded;
+
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Combat")
+	FIWOnFleeAssessmentReceived OnFleeAssessmentReceived;
 
 	UPROPERTY(BlueprintReadWrite, Category = "InfinityWorld|Gameplay")
 	FString ArmedAbilityId;
@@ -252,6 +268,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Gameplay")
 	bool IsCombatActive() const { return CurrentCombat.bActive; }
 
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Tactical")
+	void RequestTacticalQuery(int32 CellX, int32 CellZ);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Tactical")
+	void ArmAbility(const FString& AbilityId);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Tactical")
+	void ClearArmedAbility();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Dice")
+	void SpendInspirationReroll();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Combat")
+	void RequestFleeAssessment();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Combat")
+	void ConfirmFleeCombat(const FString& Destination);
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Interact")
+	void ExecuteQuickInteract(const FIWQuickInteractContext& Ctx, const FString& ActionId);
+
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
 	bool SaveCampaignSlot(int32 SlotIndex);
 
@@ -327,6 +364,10 @@ private:
 
 	UFUNCTION()
 	void HandleNarratorAudioFinished();
+
+	bool bTacticalQueryInFlight = false;
+	int32 PendingQueryX = -1;
+	int32 PendingQueryZ = -1;
 
 	void EnsureSelectedHeroValid();
 	bool IsCellWalkable(int32 CellX, int32 CellZ) const;

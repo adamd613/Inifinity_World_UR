@@ -87,6 +87,12 @@ public:
 	void HandlePremiseGenerated(const FString& Title, const FString& Text, const FString& Theme);
 	void SetHudMode(EIWHudMode NewMode);
 	bool IsCreatorOpen() const { return CurrentMode != EIWHudMode::Playing; }
+	bool IsGameplayHudActive() const { return CurrentMode == EIWHudMode::Playing; }
+	void UpdateTacticalHover(const FIWTacticalHoverPreview& Preview);
+	void ShowQuickInteractPopover(const FIWQuickInteractContext& Ctx);
+	void HideQuickInteractPopover();
+	void ShowXpToast(int32 XpAmount, const TArray<FString>& LevelUpReadyIds);
+	void ShowFleeModal(const FIWFleeAssessment& Assessment);
 	void ToggleDrawerTab(EIWDrawerTab Tab);
 	void ToggleWorldMap();
 	void ToggleCamp();
@@ -201,7 +207,35 @@ private:
 	TSharedPtr<STextBlock> DiceTotalText;
 	TSharedPtr<STextBlock> DiceBreakdownText;
 	TSharedPtr<STextBlock> DiceOutcomeText;
+	TSharedPtr<SButton> DiceInspirationBtn;
+	TSharedPtr<STextBlock> DiceInspirationBtnText;
 	float DiceBannerRemainingSec = 0.0f;
+
+	// Phase 2 Tactical Hover HUD, Quick-Interact Popover, XP Toast, Flee Modal
+	TSharedPtr<SBorder> TacticalHoverBox;
+	TSharedPtr<STextBlock> TacticalHoverTitleText;
+	TSharedPtr<STextBlock> TacticalHoverPctText;
+	TSharedPtr<STextBlock> TacticalHoverSubText;
+	TSharedPtr<STextBlock> TacticalHoverTagsText;
+
+	TSharedPtr<SBorder> QuickInteractRoot;
+	TSharedPtr<STextBlock> QuickInteractTitleText;
+	TSharedPtr<STextBlock> QuickInteractSubtitleText;
+	TSharedPtr<SVerticalBox> QuickInteractActionsBox;
+	FIWQuickInteractContext ActiveQuickInteractCtx;
+
+	TSharedPtr<SBorder> XpToastRoot;
+	TSharedPtr<STextBlock> XpToastTitleText;
+	TSharedPtr<SButton> XpLevelUpActionBtn;
+	FString PendingLevelUpHeroId;
+	float XpToastRemainingSec = 0.0f;
+
+	TSharedPtr<SBorder> FleeModalRoot;
+	TSharedPtr<STextBlock> FleeHeaderMetaText;
+	TSharedPtr<STextBlock> FleeStatusText;
+	TSharedPtr<STextBlock> FleeBreakdownText;
+	TSharedPtr<SButton> FleeConfirmBtn;
+	FIWFleeAssessment ActiveFleeAssessment;
 
 	// Right-Side Obsidian RPG Drawer widgets
 	EIWDrawerTab ActiveDrawerTab = EIWDrawerTab::None;
@@ -395,4 +429,11 @@ private:
 	FReply OnCampBanterClicked();
 	FReply OnReturnToAdventureClicked();
 	FReply OnClassAbilityClicked(FString AbilityName);
+	FReply OnSpendInspirationRerollClicked();
+	FReply OnDismissDiceBannerClicked();
+	FReply OnQuickInteractActionClicked(FString ActionId);
+	FReply OnCloseQuickInteractClicked();
+	FReply OnXpToastLevelUpClicked();
+	FReply OnConfirmFleeClicked();
+	FReply OnCancelFleeClicked();
 };

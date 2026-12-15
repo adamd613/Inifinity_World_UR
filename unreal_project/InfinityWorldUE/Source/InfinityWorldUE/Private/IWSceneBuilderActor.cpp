@@ -108,6 +108,21 @@ AIWSceneBuilderActor::AIWSceneBuilderActor()
 	WallISM->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	WallISM->SetCollisionResponseToAllChannels(ECR_Block);
 
+	auto MakeOverlayISM = [this](const TCHAR* Name, UStaticMesh* Mesh) -> UInstancedStaticMeshComponent*
+	{
+		UInstancedStaticMeshComponent* Comp = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Comp->SetupAttachment(SceneRoot);
+		Comp->bAffectDistanceFieldLighting = false;
+		Comp->SetCastShadow(false);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (Mesh) Comp->SetStaticMesh(Mesh);
+		return Comp;
+	};
+	ReachableTilesISM = MakeOverlayISM(TEXT("ReachableTilesISM"), FallbackCubeMesh);
+	PathDotsISM = MakeOverlayISM(TEXT("PathDotsISM"), FallbackSphereMesh ? FallbackSphereMesh : FallbackCubeMesh);
+	RangeOverlayISM = MakeOverlayISM(TEXT("RangeOverlayISM"), FallbackCubeMesh);
+	AoEPreviewISM = MakeOverlayISM(TEXT("AoEPreviewISM"), FallbackCubeMesh);
+
 	HoverTileComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HoverTileComp"));
 	HoverTileComp->SetupAttachment(SceneRoot);
 	HoverTileComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -139,7 +154,10 @@ void AIWSceneBuilderActor::BeginPlay()
 			Bridge->OnSelectedHeroChanged.AddDynamic(this, &AIWSceneBuilderActor::HandleSelectedHeroChanged);
 			Bridge->OnEntityActionTriggered.AddDynamic(this, &AIWSceneBuilderActor::HandleEntityActionTriggered);
 			Bridge->OnFloatingTextRequested.AddDynamic(this, &AIWSceneBuilderActor::HandleFloatingTextRequested);
+			Bridge->OnTacticalQueryUpdated.AddDynamic(this, &AIWSceneBuilderActor::HandleTacticalQueryUpdated);
+			Bridge->OnEntityPathMoved.AddDynamic(this, &AIWSceneBuilderActor::HandleEntityPathMoved);
 			ActiveSelectedHeroId = Bridge->SelectedHeroId;
+			EnsureOverlayMaterials();
 
 			if (!Bridge->CurrentScene.Id.IsEmpty())
 			{
@@ -189,6 +207,17 @@ void AIWSceneBuilderActor::Tick(float DeltaTime)
 	}
 	for (const FString& DoneId : FinishedMoves)
 	{
+		if (TArray<FVector>* Waypoints = EntityMoveWaypoints.Find(DoneId))
+		{
+			if (Waypoints->Num() > 0)
+			{
+				const FVector NextWp = (*Waypoints)[0];
+				Waypoints->RemoveAt(0);
+				EntityMoveTargets.Add(DoneId, NextWp);
+				continue;
+			}
+			EntityMoveWaypoints.Remove(DoneId);
+		}
 		EntityMoveTargets.Remove(DoneId);
 	}
 
@@ -547,6 +576,105 @@ void AIWSceneBuilderActor::HandleFloatingTextRequested(int32 CellX, int32 CellZ,
 	SpawnFloatingCombatText(WorldPos, Text, Color);
 }
 
+void AIWSceneBuilderActor::EnsureOverlayMaterials()
+{
+	UMaterialInterface* BaseMat = DynamicVfxMaterial ? DynamicVfxMaterial : DefaultHoverGlowMaterial;
+	if (!BaseMat) return;
+	auto ApplyMat = [&](UInstancedStaticMeshComponent* Comp, const FLinearColor& Tint, float Emissive)
+	{
+		if (!Comp) return;
+		if (UMaterialInstanceDynamic* Dyn = UMaterialInstanceDynamic::Create(BaseMat, Comp))
+		{
+			Dyn->SetVectorParameterValue(TEXT("TintColor"), Tint);
+			Dyn->SetScalarParameterValue(TEXT("EmissiveStrength"), Emissive);
+			Comp->SetMaterial(0, Dyn);
+		}
+		else
+		{
+			Comp->SetMaterial(0, BaseMat);
+		}
+	};
+	ApplyMat(ReachableTilesISM, FLinearColor(0.16f, 0.50f, 0.96f, 0.35f), 0.75f);
+	ApplyMat(PathDotsISM, FLinearColor(0.98f, 0.82f, 0.32f, 0.90f), 2.4f);
+	ApplyMat(RangeOverlayISM, FLinearColor(0.88f, 0.22f, 0.24f, 0.35f), 0.95f);
+	ApplyMat(AoEPreviewISM, FLinearColor(0.98f, 0.46f, 0.14f, 0.65f), 2.8f);
+}
+
+void AIWSceneBuilderActor::HandleTacticalQueryUpdated(const TArray<FIWGridPoint>& ReachableCells, const TArray<FIWGridPoint>& PathCells, const TArray<FIWGridPoint>& RangeCells, const TArray<FIWGridPoint>& AoECells, const FIWTacticalHoverPreview& HoverPreview)
+{
+	if (CachedBlueprint.Id.IsEmpty()) return;
+
+	if (ReachableTilesISM)
+	{
+		ReachableTilesISM->ClearInstances();
+		for (const FIWGridPoint& Pt : ReachableCells)
+		{
+			const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
+			const FVector Pos = CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)) + FVector(0.0f, 0.0f, 1.4f);
+			ReachableTilesISM->AddInstance(FTransform(FRotator::ZeroRotator, Pos, FVector(1.36f, 1.36f, 0.016f)), false);
+		}
+	}
+
+	if (PathDotsISM)
+	{
+		PathDotsISM->ClearInstances();
+		for (const FIWGridPoint& Pt : PathCells)
+		{
+			const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
+			const FVector Pos = CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)) + FVector(0.0f, 0.0f, 14.0f);
+			PathDotsISM->AddInstance(FTransform(FRotator::ZeroRotator, Pos, FVector(0.24f, 0.24f, 0.12f)), false);
+		}
+	}
+
+	if (RangeOverlayISM)
+	{
+		RangeOverlayISM->ClearInstances();
+		for (const FIWGridPoint& Pt : RangeCells)
+		{
+			const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
+			const FVector Pos = CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)) + FVector(0.0f, 0.0f, 1.2f);
+			RangeOverlayISM->AddInstance(FTransform(FRotator::ZeroRotator, Pos, FVector(1.32f, 1.32f, 0.014f)), false);
+		}
+	}
+
+	if (AoEPreviewISM)
+	{
+		AoEPreviewISM->ClearInstances();
+		for (const FIWGridPoint& Pt : AoECells)
+		{
+			const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
+			const FVector Pos = CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)) + FVector(0.0f, 0.0f, 2.8f);
+			AoEPreviewISM->AddInstance(FTransform(FRotator::ZeroRotator, Pos, FVector(1.42f, 1.42f, 0.028f)), false);
+		}
+	}
+}
+
+void AIWSceneBuilderActor::HandleEntityPathMoved(const FString& EntityId, const TArray<FIWGridPoint>& PathCells)
+{
+	if (PathCells.Num() <= 1 || CachedBlueprint.Id.IsEmpty()) return;
+	TArray<FVector> Waypoints;
+	for (int32 i = 1; i < PathCells.Num(); ++i)
+	{
+		const FIWGridPoint& Pt = PathCells[i];
+		const int32 Elev = GetElevationAt(CachedBlueprint, Pt.X, Pt.Z);
+		Waypoints.Add(CellToWorld(static_cast<float>(Pt.X), static_cast<float>(Pt.Z), static_cast<float>(Elev)));
+	}
+	if (Waypoints.Num() > 0)
+	{
+		const FVector FirstTarget = Waypoints[0];
+		Waypoints.RemoveAt(0);
+		if (Waypoints.Num() > 0)
+		{
+			EntityMoveWaypoints.Add(EntityId, MoveTemp(Waypoints));
+		}
+		else
+		{
+			EntityMoveWaypoints.Remove(EntityId);
+		}
+		EntityMoveTargets.Add(EntityId, FirstTarget);
+	}
+}
+
 void AIWSceneBuilderActor::HideStaticShowcaseActors()
 {
 	UWorld* World = GetWorld();
@@ -780,8 +908,13 @@ void AIWSceneBuilderActor::ClearScene()
 {
 	FloorISM->ClearInstances();
 	WallISM->ClearInstances();
+	if (ReachableTilesISM) ReachableTilesISM->ClearInstances();
+	if (PathDotsISM) PathDotsISM->ClearInstances();
+	if (RangeOverlayISM) RangeOverlayISM->ClearInstances();
+	if (AoEPreviewISM) AoEPreviewISM->ClearInstances();
 	EntityRoots.Empty();
 	EntityMoveTargets.Empty();
+	EntityMoveWaypoints.Empty();
 	EntityAnimStates.Empty();
 	FlickerLights.Empty();
 	FloatingTexts.Empty();

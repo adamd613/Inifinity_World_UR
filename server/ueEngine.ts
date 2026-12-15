@@ -20,6 +20,7 @@ import {
   checkAttackTerrain,
   chebyshev,
   chooseTacticalEnemyPlan,
+  computeTacticalHitPreview,
   effectiveSpeed,
   hasCondition,
   initiativeBonus,
@@ -65,6 +66,7 @@ import {
   checkPassivePerception,
   disarmTrap,
   evaluatePuzzles,
+  fireSiegeBallista,
   interactPuzzleNode,
   resolveAbilityOnEnvironment,
   resolveStepTriggers,
@@ -95,6 +97,21 @@ export interface UEActionAnimEvent {
   targetZ: number
 }
 
+export interface UEFleeAssessmentPayload {
+  canFlee: boolean
+  isActorsTurn: boolean
+  hasAction: boolean
+  isDisengaged: boolean
+  standingOnExit: boolean
+  adjacentFoeCount: number
+  livingFoeCount: number
+  escapeDc: number
+  hasAdvantage: boolean
+  dcBreakdown: string[]
+  previousSceneName?: string
+  reason?: string
+}
+
 export interface UEEngineResponse {
   ok: boolean
   state: GameState
@@ -105,11 +122,13 @@ export interface UEEngineResponse {
   rolls: RollRecord[]
   floatingTexts: UEFloatingTextEvent[]
   actionAnims: UEActionAnimEvent[]
+  walkedPaths?: Record<string, GridPoint[]>
   sfxCues: string[]
   selectedEntityId?: string
   combatAlert?: string
   xpGained?: number
   levelUpReadyIds?: string[]
+  fleeAssessment?: UEFleeAssessmentPayload
   needsDmFollowUp?: boolean
   dmFollowUpPrompt?: string
   error?: string
@@ -121,6 +140,7 @@ interface EventSink {
   rolls: RollRecord[]
   floatingTexts: UEFloatingTextEvent[]
   actionAnims: UEActionAnimEvent[]
+  walkedPaths: Record<string, GridPoint[]>
   sfxCues: string[]
   selectedEntityId?: string
   combatAlert?: string
@@ -135,6 +155,7 @@ function makeEventSink(): EventSink {
     rolls: [],
     floatingTexts: [],
     actionAnims: [],
+    walkedPaths: {},
     sfxCues: [],
     xpGained: 0,
     awardedEnemyIds: new Set<string>(),
@@ -617,6 +638,7 @@ function executeEnemyTurnSync(state: GameState, enemyId: string, events: EventSi
         const maxSpeed = state.combat.combatantResources?.[enemyId]?.movementLeft ?? effectiveSpeed(enemy, state.combat.round, true)
         const stepPath = fullPath.slice(0, maxSpeed)
         let currentPt = { x: curX, z: curZ }
+        const walkedEnemyPath: GridPoint[] = [{ ...currentPt }]
         let enemyInterrupted = false
         for (const nextPt of stepPath) {
           if (canProvokeOpportunityAttack(enemy)) {
@@ -646,12 +668,16 @@ function executeEnemyTurnSync(state: GameState, enemyId: string, events: EventSi
           }
           if (enemyInterrupted) break
           currentPt = nextPt
+          walkedEnemyPath.push(nextPt)
           enemy.x = currentPt.x
           enemy.z = currentPt.z
           if (processPuzzleStepTriggers(state, enemy, currentPt, events)) {
             enemyInterrupted = true
             break
           }
+        }
+        if (walkedEnemyPath.length > 1) {
+          events.walkedPaths[enemyId] = walkedEnemyPath
         }
         curX = currentPt.x
         curZ = currentPt.z
@@ -1082,6 +1108,7 @@ function moveActorWithPath(
       const finalPt = truncated.length > 0 ? truncated[truncated.length - 1] : startPos
       actor.x = finalPt.x
       actor.z = finalPt.z
+      events.walkedPaths[actor.id] = [startPos, ...truncated]
       events.floatingTexts.push({ x: spotterEnemy.x, z: spotterEnemy.z, text: 'ALERT!', color: '#ef4444' })
       moveFollowersBehind(state, actor, [startPos, ...truncated], finalPt, events)
       return {
@@ -1092,7 +1119,9 @@ function moveActorWithPath(
     }
 
     let finalPt = path[path.length - 1]
+    const walkedExplore: GridPoint[] = [startPos]
     for (const stepPt of path) {
+      walkedExplore.push(stepPt)
       actor.x = stepPt.x
       actor.z = stepPt.z
       if (processPuzzleStepTriggers(state, actor, stepPt, events)) {
@@ -1100,7 +1129,8 @@ function moveActorWithPath(
         break
       }
     }
-    moveFollowersBehind(state, actor, [startPos, ...path], finalPt, events)
+    events.walkedPaths[actor.id] = walkedExplore
+    moveFollowersBehind(state, actor, walkedExplore, finalPt, events)
 
     const surf = state.scene.surfaces?.find((s) => s.x === finalPt.x && s.z === finalPt.z)
     if (surf) {
@@ -1135,6 +1165,7 @@ function moveActorWithPath(
 
   addSfx(events, 'SFX_Footstep')
   let currentPt = { ...startPos }
+  const walkedCombat: GridPoint[] = [{ ...startPos }]
   let stepsTaken = 0
   let interrupted = false
 
@@ -1167,6 +1198,7 @@ function moveActorWithPath(
     }
     if (interrupted) break
     currentPt = nextPt
+    walkedCombat.push(nextPt)
     stepsTaken++
     actor.x = currentPt.x
     actor.z = currentPt.z
@@ -1174,6 +1206,9 @@ function moveActorWithPath(
       interrupted = true
       break
     }
+  }
+  if (walkedCombat.length > 1) {
+    events.walkedPaths[actor.id] = walkedCombat
   }
 
   res.movementLeft = interrupted ? 0 : Math.max(0, res.movementLeft - stepsTaken)
@@ -1235,6 +1270,7 @@ function moveFollowersBehind(
         if (adj.length > 0) compPath = pathTo(compGrid, compField, adj[0])
       }
       if (compPath && compPath.length > 0) {
+        events.walkedPaths[comp.id] = [compStart, ...compPath]
         const compFinal = compPath[compPath.length - 1]
         comp.x = compFinal.x
         comp.z = compFinal.z
@@ -1718,9 +1754,14 @@ export interface UEActionPayload {
   abilityId?: string
   itemName?: string
   interactableId?: string
+  interactMode?: 'lockpick' | 'disarm' | 'loot' | 'fire_ballista' | 'inspect'
   skill?: string
   actionTemplate?: string
   destination?: 'camp' | 'previous_scene'
+  rollModifier?: number
+  rollDc?: number
+  rollLabel?: string
+  rollKind?: string
   choices?: any
   slot?: string
   memberId?: string
@@ -1734,6 +1775,7 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
   let narration = ''
   let needsDmFollowUp = false
   let dmFollowUpPrompt = ''
+  let fleeAssessment: UEFleeAssessmentPayload | undefined
 
   if (action === 'move') {
     const actor = currentActor(state, payload.actorId)
@@ -1898,12 +1940,116 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
       }
       pushSystemLog(state, events, res.message)
     }
+  } else if (action === 'assess_flee') {
+    const actor = currentActor(state, payload.actorId) || state.entities[state.leaderId]
+    if (actor) {
+      const a = assessCombatEscape(state, actor.id)
+      fleeAssessment = {
+        canFlee: a.canFlee,
+        isActorsTurn: a.isActorsTurn,
+        hasAction: a.hasAction,
+        isDisengaged: a.isDisengaged,
+        standingOnExit: a.standingOnExit,
+        adjacentFoeCount: a.adjacentFoes.length,
+        livingFoeCount: a.livingFoes.length,
+        escapeDc: a.escapeDc,
+        hasAdvantage: a.escapeAdvantage === 'advantage',
+        dcBreakdown: a.dcBreakdown,
+        previousSceneName: a.previousSceneName,
+        reason: a.reason,
+      }
+    }
+  } else if (action === 'reroll_inspiration') {
+    const actor = currentActor(state, payload.actorId) || state.entities[state.leaderId]
+    const curInsp = state.inspiration ?? 1
+    if (curInsp <= 0 || !actor) {
+      pushSystemLog(state, events, 'No Heroic Inspiration remaining to reroll.')
+    } else {
+      state.inspiration = Math.max(0, curInsp - 1)
+      const mod = Number(payload.rollModifier ?? 0)
+      const dc = Number(payload.rollDc ?? 12)
+      const d1 = Math.floor(Math.random() * 20) + 1
+      const d2 = Math.floor(Math.random() * 20) + 1
+      const bestDie = Math.max(d1, d2)
+      const total = bestDie + mod
+      const crit = bestDie === 20
+      const success = crit || (bestDie !== 1 && (dc > 0 ? total >= dc : true))
+      const baseLabel = (payload.rollLabel || 'Inspired Check').replace(/\s*\[Inspired\]/g, '')
+      const label = `${baseLabel} [Inspired]`
+      const rerolled: RollRecord = {
+        kind: (payload.rollKind as any) || 'check',
+        label,
+        actorName: actor.name,
+        dice: [bestDie],
+        sides: 20,
+        modifier: mod,
+        total,
+        dc: dc > 0 ? dc : undefined,
+        success,
+        critical: crit,
+      }
+      events.rolls.push(rerolled)
+      const modStr = mod >= 0 ? `+ ${mod}` : `- ${Math.abs(mod)}`
+      const msg = `${actor.name} spent Heroic Inspiration (${d1}, ${d2} -> kept ${bestDie}) ${modStr} = ${total}${dc > 0 ? ` vs DC ${dc}` : ''} (${success ? 'Success' : 'Failure'})`
+      state.log.push(makeLog('roll', msg, { speaker: actor.name, roll: rerolled, ...sceneLogMeta(state) }))
+      events.systemMessages.push(msg)
+      events.floatingTexts.push({ x: actor.x, z: actor.z, text: success ? 'INSPIRED!' : 'REROLLED', color: '#fbbf24' })
+      if (crit) {
+        state.inspiration = Math.min(4, (state.inspiration ?? 0) + 1)
+      }
+      addSfx(events, success ? 'SFX_DiceSuccess' : 'SFX_DiceFail')
+    }
   } else if (action === 'interact' && payload.interactableId && state.scene) {
     const actor = currentActor(state, payload.actorId) || state.entities[state.leaderId]
     const it = state.scene.interactables.find((i) => i.id === payload.interactableId)
+    const mode = payload.interactMode
     if (!actor || !it) {
       pushSystemLog(state, events, 'Target object is no longer reachable.')
-    } else if (it.trapDC && !it.triggered && it.state !== 'used') {
+    } else if (mode === 'fire_ballista' || it.type === 'siege_ballista') {
+      const foes = hostiles(state).filter((e) => e.hp > 0)
+      foes.sort((a, b) => chebyshev(a, it) - chebyshev(b, it))
+      const bTarget = foes[0]
+      if (!bTarget) {
+        pushSystemLog(state, events, 'No hostile target within the siege ballista arc.')
+      } else {
+        const bRes = fireSiegeBallista(state.scene, actor, it.id, bTarget)
+        if (bRes.roll) events.rolls.push(bRes.roll)
+        events.actionAnims.push({ entityId: actor.id, actionType: 'attack', targetX: bTarget.x, targetZ: bTarget.z })
+        if (bRes.hit && bRes.damage > 0) {
+          applyEffect(state, { type: 'damage', targetId: bTarget.id, amount: bRes.damage, damageType: 'piercing' })
+          events.floatingTexts.push({ x: bTarget.x, z: bTarget.z, text: `-${bRes.damage} BALLISTA`, color: '#f97316' })
+          addSfx(events, 'SFX_HitImpact')
+          processSlainEnemies(state, actor, [bTarget], events)
+        } else {
+          events.floatingTexts.push({ x: bTarget.x, z: bTarget.z, text: 'MISS!', color: '#94a3b8' })
+          addSfx(events, 'SFX_DiceFail')
+        }
+        pushCombatLog(state, events, bRes.message, bRes.roll)
+      }
+    } else if (mode === 'lockpick' && it.type === 'chest' && it.state === 'locked') {
+      const roll = rollCheck(actor, 'agility', 13, 'Lockpick (Sleight of Hand)')
+      events.rolls.push(roll)
+      if (roll.success) {
+        it.state = 'open'
+        addSfx(events, 'SFX_DiceSuccess')
+        const partyLvl = Math.max(1, ...party(state).map((p) => p.level || 1))
+        const gold = it.lootGold ?? Math.floor(12 + Math.random() * (partyLvl * 12))
+        if (gold > 0) {
+          applyEffect(state, { type: 'give_gold', amount: gold, reason: `Lockpicked ${it.name}` })
+          events.floatingTexts.push({ x: it.x, z: it.z, text: `+${gold} gp`, color: '#fbbf24' })
+        }
+        const loot = it.loot?.length ? it.loot : [rollProceduralLoot(partyLvl, false)]
+        for (const item of loot) {
+          applyEffect(state, { type: 'give_item', item })
+          events.floatingTexts.push({ x: it.x, z: it.z, text: item.name, color: '#fbbf24' })
+        }
+        pushSystemLog(state, events, `${actor.name} picks the lock on ${it.name} (Rolled ${roll.total} vs DC 13) and recovers ${gold} gp + ${loot.map((l) => l.name).join(', ')}!`)
+      } else {
+        addSfx(events, 'SFX_DiceFail')
+        events.floatingTexts.push({ x: it.x, z: it.z, text: 'LOCKED!', color: '#ef4444' })
+        pushSystemLog(state, events, `${actor.name} fails to pick the lock on ${it.name} (Rolled ${roll.total} vs DC 13).`)
+      }
+    } else if (mode === 'disarm' || (it.trapDC && !it.triggered && it.state !== 'used')) {
       const disarmRes = disarmTrap(state.scene, actor, it.id)
       if (disarmRes.roll) events.rolls.push(disarmRes.roll)
       if (disarmRes.damageTaken > 0) {
@@ -1911,7 +2057,7 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
         events.floatingTexts.push({ x: it.x, z: it.z, text: `-${disarmRes.damageTaken}`, color: '#ef4444' })
       }
       pushCombatLog(state, events, disarmRes.message, disarmRes.roll)
-    } else if (it.type === 'chest' && it.state !== 'open' && it.state !== 'used') {
+    } else if ((mode === 'loot' || !mode) && it.type === 'chest' && it.state !== 'open' && it.state !== 'used' && it.state !== 'locked') {
       it.state = 'open'
       addSfx(events, 'SFX_UiClick')
       const partyLvl = Math.max(1, ...party(state).map((p) => p.level || 1))
@@ -2017,11 +2163,13 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
     rolls: events.rolls,
     floatingTexts: events.floatingTexts,
     actionAnims: events.actionAnims,
+    walkedPaths: Object.keys(events.walkedPaths).length > 0 ? events.walkedPaths : undefined,
     sfxCues: events.sfxCues,
     selectedEntityId: events.selectedEntityId,
     combatAlert: events.combatAlert,
     xpGained: events.xpGained > 0 ? events.xpGained : undefined,
     levelUpReadyIds,
+    fleeAssessment,
     needsDmFollowUp,
     dmFollowUpPrompt: dmFollowUpPrompt || undefined,
   }
@@ -2036,23 +2184,89 @@ export function runUeTacticalQuery(payload: {
 }) {
   const state = payload.state && payload.state.scene ? payload.state : createStarterGameState()
   const actor = currentActor(state, payload.actorId)
-  if (!state.scene || !actor) return { ok: false, reachableCells: [] as GridPoint[], path: [] as GridPoint[] }
+  if (!state.scene || !actor) {
+    return {
+      ok: false,
+      reachableCells: [] as GridPoint[],
+      path: [] as GridPoint[],
+      rangeCells: [] as GridPoint[],
+      aoeCells: [] as GridPoint[],
+      distFt: 0,
+      surfaceWarning: '',
+    }
+  }
+
   const grid = buildGrid(state.scene, { entities: Object.values(state.entities), ignore: [actor.id] })
   const budget = state.combat.active ? (state.combat.combatantResources?.[actor.id]?.movementLeft ?? state.combat.movementLeft ?? 6) : 100
   const field = flood(grid, { x: actor.x, z: actor.z }, budget)
-  const path = pathTo(grid, field, { x: payload.cellX, z: payload.cellZ }) || []
+  const path = (!payload.abilityId && isWalkable(grid, payload.cellX, payload.cellZ))
+    ? (pathTo(grid, field, { x: payload.cellX, z: payload.cellZ }) || [])
+    : []
+
   const reachableCells: GridPoint[] = []
-  if (state.combat.active) {
+  if (state.combat.active && !payload.abilityId) {
     for (let z = 0; z < grid.d; z++) {
       for (let x = 0; x < grid.w; x++) {
         if (Number.isFinite(field.dist[idx(grid, x, z)])) reachableCells.push({ x, z })
       }
     }
   }
+
+  const armedAb = payload.abilityId ? resolveHeroAbility(actor, payload.abilityId) : undefined
+  const rangeCells: GridPoint[] = []
+  const aoeCells: GridPoint[] = []
+  if (armedAb) {
+    const rng = Math.max(1, armedAb.range || 1)
+    for (let z = 0; z < state.scene.depth; z++) {
+      for (let x = 0; x < state.scene.width; x++) {
+        if (Math.max(Math.abs(x - actor.x), Math.abs(z - actor.z)) <= rng) {
+          rangeCells.push({ x, z })
+        }
+      }
+    }
+    if (armedAb.radius && armedAb.radius > 0) {
+      for (let z = 0; z < state.scene.depth; z++) {
+        for (let x = 0; x < state.scene.width; x++) {
+          if (Math.max(Math.abs(x - payload.cellX), Math.abs(z - payload.cellZ)) <= armedAb.radius) {
+            aoeCells.push({ x, z })
+          }
+        }
+      }
+    }
+  }
+
+  const surf = state.scene.surfaces?.find((s) => s.x === payload.cellX && s.z === payload.cellZ)
+  const hazardSet = new Set(['fire', 'lava', 'acid', 'poison', 'electrified_water', 'oil', 'ice'])
+  const surfaceWarning = surf && hazardSet.has(surf.type) ? `${surf.type.replace(/_/g, ' ').toUpperCase()} SURFACE` : ''
+
+  const hoveredEnt = Object.values(state.entities).find((e) => e.hp > 0 && e.x === payload.cellX && e.z === payload.cellZ)
+  let hoverPreview: any = undefined
+  const isEnemyHover = hoveredEnt && (hoveredEnt.faction === 'enemy' || hoveredEnt.disposition === 'hostile')
+  if (hoveredEnt && hoveredEnt.id !== actor.id && (armedAb || isEnemyHover)) {
+    const ab = armedAb || resolveHeroAbility(actor, 'basic_attack')
+    const p = computeTacticalHitPreview(actor, hoveredEnt, ab, state.scene, Object.values(state.entities))
+    hoverPreview = {
+      targetEntityId: hoveredEnt.id,
+      targetName: hoveredEnt.name,
+      abilityName: ab.name,
+      hitChancePct: p.hitChancePct,
+      estimatedDamage: p.estimatedDamage,
+      mode: p.mode,
+      inRange: p.inRange,
+      blocked: p.blocked,
+      blockedReason: p.blockedReason || '',
+      tags: p.tags || [],
+    }
+  }
+
   return {
     ok: true,
     reachableCells,
     path,
-    distFt: path.length * 5,
+    rangeCells,
+    aoeCells,
+    distFt: hoveredEnt ? chebyshev(actor, hoveredEnt) * 5 : path.length * 5,
+    surfaceWarning,
+    hoverPreview,
   }
 }
