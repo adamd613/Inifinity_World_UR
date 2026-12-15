@@ -50,6 +50,7 @@ import {
   getGroupFollowers,
   hostiles,
   isEntityInActiveBlock,
+  isPlaceholderSceneName,
   lockSceneLogChoices,
   makeLog,
   orderEffectsForExecution,
@@ -1766,6 +1767,34 @@ export interface UEActionPayload {
   slot?: string
   memberId?: string
   campId?: string
+  exitId?: string
+  label?: string
+  leadsTo?: string
+}
+
+function returnPartyFromCamp(state: GameState, events: EventSink): string {
+  const targetScene =
+    (state.preCampSceneId && state.scenes?.[state.preCampSceneId]) ||
+    Object.values(state.scenes || {}).find((s) => !s.isCamp)
+  if (!targetScene) {
+    pushSystemLog(state, events, 'No previous realm recorded to return to.')
+    return ''
+  }
+  enterScene(state, targetScene)
+  if (state.preCampPositions) {
+    for (const [pid, pos] of Object.entries(state.preCampPositions)) {
+      if (state.entities[pid] && pos) {
+        state.entities[pid].x = pos.x
+        state.entities[pid].z = pos.z
+      }
+    }
+  }
+  delete state.preCampSceneId
+  delete state.preCampPositions
+  addSfx(events, 'SFX_SpellCast')
+  const narration = buildZoneArrivalMessage(state, targetScene, { mode: 'leave_camp' })
+  state.log.push(makeLog('dm', narration, { speaker: 'Dungeon Master', ...sceneLogMeta(state) }))
+  return narration
 }
 
 export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
@@ -1880,26 +1909,60 @@ export function executeUEAction(payload: UEActionPayload): UEEngineResponse {
     }
   } else if (action === 'leave_camp') {
     if (state.scene?.isCamp) {
-      const targetScene =
-        (state.preCampSceneId && state.scenes?.[state.preCampSceneId]) ||
-        Object.values(state.scenes || {}).find((s) => !s.isCamp)
-      if (!targetScene) {
-        pushSystemLog(state, events, 'No previous realm recorded to return to.')
+      narration = returnPartyFromCamp(state, events)
+    }
+  } else if (action === 'travel_exit') {
+    const actor = currentActor(state, payload.actorId) || state.entities[state.leaderId]
+    const exits = state.scene?.exits || []
+    const matchedExit =
+      (payload.exitId && exits.find((e) => e.id === payload.exitId)) ||
+      (payload.targetX !== undefined && payload.targetZ !== undefined
+        ? exits.find((e) => e.x === payload.targetX && e.z === payload.targetZ)
+        : undefined) ||
+      (payload.label
+        ? exits.find((e) => e.label.toLowerCase() === payload.label!.toLowerCase())
+        : undefined)
+    const exitLabel = matchedExit?.label || payload.label || 'Passage'
+    const leadsToRaw = (matchedExit?.leadsTo || payload.leadsTo || '').trim()
+
+    if (state.scene?.isCamp || isPlaceholderSceneName(leadsToRaw)) {
+      if (state.scene?.isCamp) {
+        narration = returnPartyFromCamp(state, events)
       } else {
-        enterScene(state, targetScene)
-        if (state.preCampPositions) {
-          for (const [pid, pos] of Object.entries(state.preCampPositions)) {
-            if (state.entities[pid] && pos) {
-              state.entities[pid].x = pos.x
-              state.entities[pid].z = pos.z
-            }
-          }
+        const destTarget = Object.values(state.scenes || {}).find((s) => !s.isCamp && s.id !== state.scene?.id)
+        if (destTarget) {
+          enterScene(state, destTarget)
+          addSfx(events, 'SFX_SpellCast')
+          narration = buildZoneArrivalMessage(state, destTarget, { mode: 'leave_camp' })
+          state.log.push(makeLog('dm', narration, { speaker: 'Dungeon Master', ...sceneLogMeta(state) }))
         }
-        delete state.preCampSceneId
-        delete state.preCampPositions
+      }
+    } else if (matchedExit?.locked) {
+      addSfx(events, 'SFX_DiceFail')
+      pushSystemLog(
+        state,
+        events,
+        `${actor?.name || 'The party'} tries '${exitLabel}', but the passage is sealed! Unlock or force it first.`
+      )
+    } else {
+      const normLeadsTo = leadsToRaw.toLowerCase()
+      const retained = leadsToRaw
+        ? state.scenes?.[leadsToRaw] ||
+          state.scenes?.[normLeadsTo] ||
+          Object.values(state.scenes || {}).find(
+            (s) => !s.isCamp && (s.id.toLowerCase() === normLeadsTo || s.name.toLowerCase().trim() === normLeadsTo)
+          )
+        : undefined
+      if (retained) {
+        enterScene(state, retained)
         addSfx(events, 'SFX_SpellCast')
-        narration = buildZoneArrivalMessage(state, targetScene, { mode: 'leave_camp' })
+        narration = buildZoneArrivalMessage(state, retained, { mode: 'travel' })
         state.log.push(makeLog('dm', narration, { speaker: 'Dungeon Master', ...sceneLogMeta(state) }))
+      } else {
+        addSfx(events, 'SFX_SpellCast')
+        const destDisplay = leadsToRaw || 'the next chamber'
+        needsDmFollowUp = true
+        dmFollowUpPrompt = `${actor?.name || 'The party'} leads the party through the exit '${exitLabel}' toward ${destDisplay}, transitioning to the new location.`
       }
     }
   } else if (action === 'flee') {

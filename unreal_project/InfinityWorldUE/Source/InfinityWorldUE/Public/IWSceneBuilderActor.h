@@ -213,6 +213,7 @@ public:
 	bool FindExitAtCell(int32 CellX, int32 CellZ, FIWExit& OutExit) const;
 
 	void RunAnimationUprightAudit(int32& OutTotalChecked, int32& OutUprightCount, float& OutMaxAttachmentDimCm) const;
+	void CountRenderedEntitiesByFaction(int32& OutParty, int32& OutEnemy, int32& OutNpc) const;
 
 	bool GetEntityWorldLocation(const FString& EntityId, FVector& OutLocation) const;
 	bool GetEntityLocomotionSample(const FString& EntityId, float& OutSpeed, float& OutForwardYawErrDeg, bool& bOutIsMoving) const;
@@ -229,6 +230,10 @@ private:
 	TArray<AActor*> SpawnedActors;
 
 	TMap<FString, USceneComponent*> EntityRoots;
+	TMap<FString, TArray<UActorComponent*>> EntityOwnedComponents;
+	TArray<UActorComponent*> DynamicSurfaceComponents;
+	TArray<UActorComponent*> DynamicInteractableComponents;
+	TArray<UActorComponent*> DynamicExitComponents;
 	TMap<FString, FIWEntityLocomotion> ActiveLocomotions;
 	TMap<FString, FIWEntityAnimState> EntityAnimStates;
 	TMap<USkeleton*, TMap<FName, UAnimSequence*>> SkeletonClipCache;
@@ -289,7 +294,11 @@ private:
 	void ApplySceneAtmosphere(const FIWSceneBlueprint& Blueprint);
 	void SpawnEntities(const FIWSceneBlueprint& Blueprint, const TArray<FIWEntity>& Entities);
 	void SpawnSingleEntity(const FIWSceneBlueprint& Blueprint, const FIWEntity& Ent);
+	void DestroySingleEntity(const FString& EntityId);
 	void SyncEntitiesInPlace(const TArray<FIWEntity>& Entities);
+	void SyncDynamicSceneElements(const FIWSceneBlueprint& LatestBlueprint);
+	void DestroyComponentBucket(TArray<UActorComponent*>& Bucket);
+	static bool IsPlaceholderExitTarget(const FString& Dest);
 	const TMap<FName, UAnimSequence*>& FindAnimationsForSkeleton(USkeleton* Skel);
 	void AttachEquipmentAndRaceVisuals(USkeletalMeshComponent* SkelComp, const FIWEntity& Ent, bool bIsLegacyHumanoid);
 	void SpawnFloatingCombatText(const FVector& WorldPos, const FString& Text, const FColor& Color);

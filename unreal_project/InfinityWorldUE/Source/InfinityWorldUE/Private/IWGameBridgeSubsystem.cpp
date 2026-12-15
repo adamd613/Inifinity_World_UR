@@ -9,6 +9,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/CommandLine.h"
 #include "HAL/FileManager.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundWave.h"
@@ -129,6 +130,10 @@ void UIWGameBridgeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			CustomGeminiApiKey = SavedKey.TrimStartAndEnd();
 		}
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("IWAutoTest")))
+	{
+		bVoiceNarrationEnabled = false;
 	}
 	UE_LOG(LogInfinityWorld, Log, TEXT("IWGameBridgeSubsystem initialized (Server: %s)"), *ServerBaseUrl);
 }
@@ -453,6 +458,7 @@ void UIWGameBridgeSubsystem::SendUeAction(const FString& ActionName, TSharedPtr<
 {
 	if (bIsBusy)
 	{
+		UE_LOG(LogInfinityWorld, Warning, TEXT("SendUeAction('%s') skipped because bIsBusy=true"), *ActionName);
 		return;
 	}
 	if (LastRawGameStateJson.IsEmpty())
@@ -487,6 +493,7 @@ void UIWGameBridgeSubsystem::SendUeAction(const FString& ActionName, TSharedPtr<
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
 	Request->SetURL(ServerBaseUrl + TEXT("/api/ue/action"));
 	Request->SetVerb(TEXT("POST"));
+	Request->SetTimeout(12.0f);
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
 	const FString TrimmedKey = CustomGeminiApiKey.TrimStartAndEnd();
@@ -506,9 +513,12 @@ void UIWGameBridgeSubsystem::SendUeAction(const FString& ActionName, TSharedPtr<
 			if (!bWasSuccessful || !Resp.IsValid() || !EHttpResponseCodes::IsOk(Resp->GetResponseCode()))
 			{
 				const int32 Code = Resp.IsValid() ? Resp->GetResponseCode() : 0;
+				const FString ErrBody = Resp.IsValid() ? Resp->GetContentAsString().Left(240) : TEXT("No response");
+				UE_LOG(LogInfinityWorld, Warning, TEXT("SendUeAction('%s') failed (ok=%d HTTP %d): %s"), *ActionName, bWasSuccessful ? 1 : 0, Code, *ErrBody);
 				Self->OnStatusMessage.Broadcast(FString::Printf(TEXT("Action '%s' failed (HTTP %d) — check server on :8787"), *ActionName, Code));
 				return;
 			}
+			UE_LOG(LogInfinityWorld, Log, TEXT("SendUeAction('%s') OK (%d bytes)"), *ActionName, Resp->GetContentAsString().Len());
 
 			TSharedPtr<FJsonObject> RootObj;
 			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
@@ -1160,6 +1170,16 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		}
 	}
 
+	// Parse entities BEFORE broadcasting OnSceneBlueprintLoaded so scene builders never spawn stale entities from the previous room
+	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
+	bool bHasParsedEntities = false;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
+	{
+		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
+		EnsureSelectedHeroValid();
+		bHasParsedEntities = true;
+	}
+
 	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
 	if ((*ActiveStateObj)->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
 	{
@@ -1181,11 +1201,8 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
 
-	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
-	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
+	if (bHasParsedEntities)
 	{
-		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
-		EnsureSelectedHeroValid();
 		OnEntitiesUpdated.Broadcast(CurrentEntities);
 	}
 
@@ -1370,21 +1387,24 @@ void UIWGameBridgeSubsystem::InteractWithObject(const FIWInteractable& Target)
 void UIWGameBridgeSubsystem::TravelThroughExit(const FIWExit& Exit)
 {
 	EnsureSelectedHeroValid();
+	if (CurrentScene.bIsCamp || Exit.LeadsTo.Equals(TEXT("previous_location"), ESearchCase::IgnoreCase))
+	{
+		PlaySfx(TEXT("SFX_SpellCast"), 0.62f);
+		LeaveCampSanctuary();
+		return;
+	}
+
 	const FString HeroName = GetSelectedHeroName();
 	const FString Label = Exit.Label.IsEmpty() ? TEXT("Passage") : Exit.Label;
 	const FString Dest = Exit.LeadsTo.IsEmpty() ? TEXT("the next chamber") : Exit.LeadsTo;
-	if (Exit.bLocked)
-	{
-		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Exit.X, Exit.Z);
-		PlaySfx(TEXT("SFX_DiceFail"), 0.45f);
-		SendPlayerAction(FString::Printf(TEXT("%s inspects the locked exit '%s' leading toward %s and looks for a key or mechanism to unseal it."), *HeroName, *Label, *Dest));
-	}
-	else
-	{
-		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Exit.X, Exit.Z);
-		PlaySfx(TEXT("SFX_SpellCast"), 0.62f);
-		SendPlayerAction(FString::Printf(TEXT("%s leads the party through the exit '%s' toward %s, transitioning to the new location."), *HeroName, *Label, *Dest));
-	}
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("exitId"), Exit.Id);
+	Extra->SetStringField(TEXT("label"), Label);
+	Extra->SetStringField(TEXT("leadsTo"), Exit.LeadsTo);
+	Extra->SetNumberField(TEXT("targetX"), Exit.X);
+	Extra->SetNumberField(TEXT("targetZ"), Exit.Z);
+	const FString FallbackPrompt = FString::Printf(TEXT("%s leads the party through the exit '%s' toward %s, transitioning to the new location."), *HeroName, *Label, *Dest);
+	SendUeAction(TEXT("travel_exit"), Extra, true, FallbackPrompt);
 }
 
 void UIWGameBridgeSubsystem::UseClassAbility(const FString& AbilityName)

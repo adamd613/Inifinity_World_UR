@@ -1474,80 +1474,82 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 			[
 				SNew(SBorder)
 				.BorderImage(ObsidianPanelBrush.Get())
-				.Padding(FMargin(14.0f, 8.0f))
+				.Padding(FMargin(10.0f, 6.0f))
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot()
 					.FillWidth(1.0f)
 					.VAlign(VAlign_Center)
+					.Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
 					[
 						SNew(SVerticalBox)
+						.Clipping(EWidgetClipping::ClipToBounds)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SAssignNew(SceneTitleText, STextBlock)
 							.Text(FText::FromString(TEXT("INFINITY WORLD")))
-							.Font(MakeTitleFont(14, true))
+							.Font(MakeTitleFont(13, true))
 							.ColorAndOpacity(FSlateColor(GoldText))
 						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SAssignNew(StatusBannerText, STextBlock)
 							.Text(FText::FromString(TEXT("Click ground tiles to move, enemies to attack, or type any limitless action.")))
-							.Font(MakeHudFont(false, 10))
+							.Font(MakeHudFont(false, 9))
 							.ColorAndOpacity(FSlateColor(MutedText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(SheetTabBtn, SButton)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Character)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Sheet [C]")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Sheet")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(BagTabBtn, SButton)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Inventory)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Bag [I]")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Bag")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(QuestsTabBtn, SButton)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Quests)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Quests [J]")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Quests")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(SavesTabBtn, SButton)
 						.ButtonStyle(&PillNormalButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleDrawerTab, EIWDrawerTab::Saves)
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("Saves")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(GoldText))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(GoldText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&ArcaneActionButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenWorldMapClicked)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("Map [M]")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.90f, 1.00f, 1.0f)))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Map")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.90f, 1.00f, 1.0f)))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(TopCampBtn, SButton)
 						.ButtonStyle(&EmeraldActionButtonStyle)
@@ -1555,67 +1557,67 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 						[
 							SAssignNew(TopCampBtnText, STextBlock)
 							.Text(FText::FromString(TEXT("Camp")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
-						SNew(SBox).WidthOverride(1.0f).HeightOverride(22.0f)
+						SNew(SBox).WidthOverride(1.0f).HeightOverride(20.0f)
 						[
 							SNew(SBorder).BorderImage(GoldLineBrush.Get())
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SAssignNew(TurnBasedToggleBtn, SButton)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleTurnBasedClicked)
 						[
 							SAssignNew(TurnBasedToggleText, STextBlock)
-							.Text(FText::FromString(TEXT("Turn-Based")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.76f, 0.44f, 1.0f)))
+							.Text(FText::FromString(TEXT("Turns")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.76f, 0.44f, 1.0f)))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnOpenApiKeyModalClicked)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("AI Key")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(GoldText))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Key")))
+							.Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(GoldText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleMusicClicked)
 						[
 							SAssignNew(MusicToggleText, STextBlock)
-							.Text(FText::FromString(TEXT("Music: ON")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(GoldText))
+							.Text(FText::FromString(TEXT("Music")))
+							.Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(GoldText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnToggleVoiceClicked)
 						[
 							SAssignNew(VoiceToggleText, STextBlock)
-							.Text(FText::FromString(TEXT("Voice: ON")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(IvoryText))
+							.Text(FText::FromString(TEXT("Voice")))
+							.Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f, 0.0f, 0.0f))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(2.0f, 0.0f, 0.0f, 0.0f))
 					[
 						SNew(SButton)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnBackToMainMenuClicked)
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("Menu")))
-							.Font(MakeHudFont(false, 10)).ColorAndOpacity(FSlateColor(MutedText))
+							.Font(MakeHudFont(false, 9)).ColorAndOpacity(FSlateColor(MutedText))
 						]
 					]
 				]
@@ -2745,11 +2747,11 @@ void SIWGameHudWidget::RefreshAll()
 	}
 
 	const FString VoiceLabel = Bridge->bVoiceNarrationEnabled ? TEXT("Voice: ON") : TEXT("Voice: OFF");
-	if (VoiceToggleText.IsValid()) VoiceToggleText->SetText(FText::FromString(VoiceLabel));
+	if (VoiceToggleText.IsValid()) VoiceToggleText->SetText(FText::FromString(Bridge->bVoiceNarrationEnabled ? TEXT("Voice") : TEXT("Muted")));
 	if (LandingVoiceText.IsValid()) LandingVoiceText->SetText(FText::FromString(VoiceLabel));
 
 	const FString MusicLabel = Bridge->bMusicEnabled ? TEXT("Music: ON") : TEXT("Music: OFF");
-	if (MusicToggleText.IsValid()) MusicToggleText->SetText(FText::FromString(MusicLabel));
+	if (MusicToggleText.IsValid()) MusicToggleText->SetText(FText::FromString(Bridge->bMusicEnabled ? TEXT("Music") : TEXT("No Mus")));
 	if (LandingMusicText.IsValid()) LandingMusicText->SetText(FText::FromString(MusicLabel));
 
 	if (LandingApiKeyBtnText.IsValid())
@@ -2807,8 +2809,8 @@ void SIWGameHudWidget::RefreshAll()
 	if (TopCampBtnText.IsValid())
 	{
 		const FString CampLabel = Bridge->CurrentCombat.bActive
-			? TEXT("Flee to Camp")
-			: (Bridge->CurrentScene.bIsCamp ? TEXT("Leave Camp") : TEXT("Camp"));
+			? TEXT("Flee")
+			: (Bridge->CurrentScene.bIsCamp ? TEXT("Leave") : TEXT("Camp"));
 		TopCampBtnText->SetText(FText::FromString(CampLabel));
 		TopCampBtnText->SetColorAndOpacity(FSlateColor(Bridge->CurrentCombat.bActive
 			? FLinearColor(0.98f, 0.80f, 0.78f, 1.0f)
@@ -2817,7 +2819,7 @@ void SIWGameHudWidget::RefreshAll()
 	if (TurnBasedToggleBtn.IsValid() && TurnBasedToggleText.IsValid())
 	{
 		TurnBasedToggleBtn->SetButtonStyle(Bridge->CurrentCombat.bActive ? &CrimsonActionButtonStyle : &GhostButtonStyle);
-		TurnBasedToggleText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Combat Active") : TEXT("Turn-Based")));
+		TurnBasedToggleText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Combat") : TEXT("Turns")));
 		TurnBasedToggleText->SetColorAndOpacity(FSlateColor(Bridge->CurrentCombat.bActive
 			? FLinearColor(0.98f, 0.78f, 0.75f, 1.0f)
 			: FLinearColor(0.95f, 0.76f, 0.44f, 1.0f)));

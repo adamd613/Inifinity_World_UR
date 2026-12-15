@@ -11,6 +11,7 @@
  */
 
 import { GoogleGenAI, Modality } from '@google/genai'
+import { Worker } from 'node:worker_threads'
 
 export const FREE_NEURAL_VOICES = ['onyx', 'fable', 'echo', 'nova', 'alloy', 'shimmer'] as const
 export type FreeNeuralVoiceId = (typeof FREE_NEURAL_VOICES)[number]
@@ -162,27 +163,45 @@ function concatFloat32WithPauses(chunks: Float32Array[], sampleRate = 24000, pau
   return out
 }
 
-// Lazy singleton for offline Kokoro-82M ONNX engine (shared across calls, zero external python)
-let kokoroPromise: Promise<any> | null = null
+// Off-thread worker for Kokoro-82M ONNX so TTS synthesis never blocks Express/API requests
+let kokoroWorker: Worker | null = null
 let kokoroReady = false
+let nextWorkerReqId = 1
+const pendingWorkerRequests = new Map<number, { resolve: (buf: Buffer) => void; reject: (err: Error) => void }>()
+let geminiTtsCooldownUntil = 0
 
-async function getKokoroInstance(): Promise<any> {
-  if (!kokoroPromise) {
-    kokoroPromise = (async () => {
-      const { KokoroTTS } = await import('kokoro-js')
-      const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype: 'q8',
-        device: 'cpu',
-      })
-      kokoroReady = true
-      return instance
-    })().catch((err) => {
-      kokoroPromise = null
+function getKokoroWorker(): Worker {
+  if (!kokoroWorker) {
+    kokoroWorker = new Worker(new URL('./ttsWorker.mjs', import.meta.url))
+    kokoroWorker.on('message', (msg: { id: number; ok: boolean; wav?: Uint8Array; error?: string }) => {
+      const pending = pendingWorkerRequests.get(msg.id)
+      if (!pending) return
+      pendingWorkerRequests.delete(msg.id)
+      if (msg.ok && msg.wav) {
+        kokoroReady = true
+        pending.resolve(Buffer.from(msg.wav))
+      } else {
+        pending.reject(new Error(msg.error || 'Kokoro TTS worker synthesis failed'))
+      }
+    })
+    kokoroWorker.on('error', (err) => {
       kokoroReady = false
-      throw err
+      const errObj = err instanceof Error ? err : new Error(String(err))
+      for (const [, p] of pendingWorkerRequests) p.reject(errObj)
+      pendingWorkerRequests.clear()
+      kokoroWorker = null
+    })
+    kokoroWorker.on('exit', (code) => {
+      kokoroReady = false
+      if (pendingWorkerRequests.size > 0) {
+        const errObj = new Error(`Kokoro TTS worker exited unexpectedly (${code})`)
+        for (const [, p] of pendingWorkerRequests) p.reject(errObj)
+        pendingWorkerRequests.clear()
+      }
+      kokoroWorker = null
     })
   }
-  return kokoroPromise
+  return kokoroWorker
 }
 
 async function synthesizeWithGeminiFree(
@@ -228,24 +247,13 @@ async function synthesizeWithGeminiFree(
 }
 
 async function synthesizeWithKokoroLocal(text: string, voiceId: FreeNeuralVoiceId): Promise<Buffer> {
-  const tts = await getKokoroInstance()
   const segments = splitNarrationAndDialogue(text, voiceId)
-  const audioChunks: Float32Array[] = []
-  let sampleRate = 24000
-
-  for (const seg of segments) {
-    const result = await tts.generate(seg.text, { voice: seg.kokoroVoice })
-    if (result?.sampling_rate) sampleRate = Number(result.sampling_rate) || 24000
-    if (result?.audio && result.audio.length > 0) {
-      audioChunks.push(result.audio instanceof Float32Array ? result.audio : Float32Array.from(result.audio))
-    }
-  }
-
-  if (audioChunks.length === 0) {
-    return float32ToWavBuffer(new Float32Array(2400), sampleRate)
-  }
-  const merged = concatFloat32WithPauses(audioChunks, sampleRate, 110)
-  return float32ToWavBuffer(merged, sampleRate)
+  const worker = getKokoroWorker()
+  const id = nextWorkerReqId++
+  return new Promise<Buffer>((resolve, reject) => {
+    pendingWorkerRequests.set(id, { resolve, reject })
+    worker.postMessage({ id, segments })
+  })
 }
 
 export interface SynthesizeOptions {
@@ -267,7 +275,7 @@ export async function synthesizeFreeNarration(opts: SynthesizeOptions): Promise<
   const voiceId: FreeNeuralVoiceId = FREE_NEURAL_VOICES.includes(reqVoice) ? reqVoice : 'onyx'
   const clipped = opts.text.trim().slice(0, 1400)
 
-  if (opts.geminiApiKey && !opts.preferLocal) {
+  if (opts.geminiApiKey && !opts.preferLocal && Date.now() >= geminiTtsCooldownUntil) {
     try {
       const geminiWav = await synthesizeWithGeminiFree(clipped, voiceId, opts.geminiApiKey)
       if (geminiWav && geminiWav.byteLength > 44) {
@@ -278,7 +286,11 @@ export async function synthesizeFreeNarration(opts: SynthesizeOptions): Promise<
         }
       }
     } catch (err: any) {
-      console.warn('[TTS] Gemini free-tier TTS unavailable, falling back to local Kokoro:', err?.message || err)
+      const msg = String(err?.message || err || '')
+      if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.toLowerCase().includes('quota')) {
+        geminiTtsCooldownUntil = Date.now() + 30 * 60 * 1000
+      }
+      console.warn('[TTS] Gemini free-tier TTS unavailable, falling back to local Kokoro:', msg)
     }
   }
 

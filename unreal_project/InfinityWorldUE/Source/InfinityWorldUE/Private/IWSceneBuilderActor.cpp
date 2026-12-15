@@ -515,9 +515,12 @@ void AIWSceneBuilderActor::HandleEntitiesUpdated(const TArray<FIWEntity>& Entiti
 			ActiveSelectedHeroId = Bridge->SelectedHeroId;
 			if (!Bridge->CurrentScene.Id.IsEmpty())
 			{
-				if (CachedBlueprint.Id == Bridge->CurrentScene.Id && EntityRoots.Num() > 0)
+				if (CachedBlueprint.Id == Bridge->CurrentScene.Id &&
+					CachedBlueprint.bIsCamp == Bridge->CurrentScene.bIsCamp &&
+					EntityRoots.Num() > 0)
 				{
 					SyncEntitiesInPlace(Entities);
+					SyncDynamicSceneElements(Bridge->CurrentScene);
 				}
 				else
 				{
@@ -1036,24 +1039,30 @@ void AIWSceneBuilderActor::ApplyPropFallbackMaterials(UStaticMeshComponent* Comp
 {
 	if (!Comp) return;
 	const FString KeyLower = PropKey.ToLower();
-	if (KeyLower.Contains(TEXT("crate"))) return;
 
-	const bool bWoodProp =
-		KeyLower.Contains(TEXT("barrel")) || KeyLower.Contains(TEXT("chest")) || KeyLower.Contains(TEXT("book")) ||
-		KeyLower.Contains(TEXT("table")) || KeyLower.Contains(TEXT("bench")) || KeyLower.Contains(TEXT("door")) ||
-		KeyLower.Contains(TEXT("sign")) || KeyLower.Contains(TEXT("counter")) || KeyLower.Contains(TEXT("bed")) ||
-		KeyLower.Contains(TEXT("wagon")) || KeyLower.Contains(TEXT("fence")) || KeyLower.Contains(TEXT("rack"));
-
-	UMaterialInterface* ReplacementMat = bWoodProp
-		? (TavernFloorMaterial ? TavernFloorMaterial : DefaultCryptWallMaterial)
-		: (DefaultCryptWallMaterial ? DefaultCryptWallMaterial : DefaultDarkFloorMaterial);
-	if (!ReplacementMat) return;
+	const bool bPropWood =
+		KeyLower.Contains(TEXT("crate")) || KeyLower.Contains(TEXT("barrel")) || KeyLower.Contains(TEXT("chest")) ||
+		KeyLower.Contains(TEXT("book")) || KeyLower.Contains(TEXT("table")) || KeyLower.Contains(TEXT("bench")) ||
+		KeyLower.Contains(TEXT("door")) || KeyLower.Contains(TEXT("sign")) || KeyLower.Contains(TEXT("counter")) ||
+		KeyLower.Contains(TEXT("bed")) || KeyLower.Contains(TEXT("wagon")) || KeyLower.Contains(TEXT("fence")) ||
+		KeyLower.Contains(TEXT("rack")) || KeyLower.Contains(TEXT("camp"));
+	const bool bPropDark = KeyLower.Contains(TEXT("obsidian")) || KeyLower.Contains(TEXT("void"));
 
 	const int32 NumMats = Comp->GetNumMaterials();
 	for (int32 Idx = 0; Idx < NumMats; ++Idx)
 	{
 		UMaterialInterface* Mat = Comp->GetMaterial(Idx);
 		const FString MatLower = Mat ? Mat->GetName().ToLower() : TEXT("");
+
+		// Preserve intentional emissive, water/glass, or foliage/crystal shaders
+		if (MatLower.Contains(TEXT("lava")) || MatLower.Contains(TEXT("rune")) || MatLower.Contains(TEXT("crystal")) ||
+			MatLower.Contains(TEXT("techcyan")) || MatLower.Contains(TEXT("water")) || MatLower.Contains(TEXT("glass")) ||
+			MatLower.Contains(TEXT("foliage")) || MatLower.Contains(TEXT("pine")) || MatLower.Contains(TEXT("palm")) ||
+			MatLower.Contains(TEXT("moss")) || MatLower.Contains(TEXT("berry")) || MatLower.Contains(TEXT("coral")))
+		{
+			continue;
+		}
+
 		const bool bNeedsPbrFallback =
 			!Mat ||
 			MatLower.Contains(TEXT("worldgrid")) ||
@@ -1062,10 +1071,36 @@ void AIWSceneBuilderActor::ApplyPropFallbackMaterials(UStaticMeshComponent* Comp
 			MatLower.StartsWith(TEXT("mat")) ||
 			MatLower.Contains(TEXT("lambert")) ||
 			MatLower.Contains(TEXT("phong")) ||
-			MatLower.Contains(TEXT("white"));
+			MatLower.Contains(TEXT("white")) ||
+			MatLower.Contains(TEXT("stone")) ||
+			MatLower.Contains(TEXT("bone")) ||
+			MatLower.Contains(TEXT("wood")) ||
+			MatLower.Contains(TEXT("bark")) ||
+			MatLower.Contains(TEXT("cloth")) ||
+			MatLower.Contains(TEXT("parchment")) ||
+			MatLower.Contains(TEXT("straw")) ||
+			MatLower.Contains(TEXT("sand")) ||
+			MatLower.Contains(TEXT("obsidian"));
+
 		if (bNeedsPbrFallback)
 		{
-			Comp->SetMaterial(Idx, ReplacementMat);
+			UMaterialInterface* ReplacementMat = nullptr;
+			if (MatLower.Contains(TEXT("wood")) || MatLower.Contains(TEXT("bark")) || (bPropWood && !MatLower.Contains(TEXT("stone"))))
+			{
+				ReplacementMat = TavernFloorMaterial ? TavernFloorMaterial : (DefaultCryptWallMaterial ? DefaultCryptWallMaterial : DefaultDarkFloorMaterial);
+			}
+			else if (MatLower.Contains(TEXT("obsidian")) || bPropDark)
+			{
+				ReplacementMat = AbyssFloorMaterial ? AbyssFloorMaterial : (DefaultDarkFloorMaterial ? DefaultDarkFloorMaterial : DefaultCryptWallMaterial);
+			}
+			else
+			{
+				ReplacementMat = DefaultCryptWallMaterial ? DefaultCryptWallMaterial : DefaultDarkFloorMaterial;
+			}
+			if (ReplacementMat)
+			{
+				Comp->SetMaterial(Idx, ReplacementMat);
+			}
 		}
 	}
 }
@@ -1079,6 +1114,10 @@ void AIWSceneBuilderActor::ClearScene()
 	if (RangeOverlayISM) RangeOverlayISM->ClearInstances();
 	if (AoEPreviewISM) AoEPreviewISM->ClearInstances();
 	EntityRoots.Empty();
+	EntityOwnedComponents.Empty();
+	DynamicSurfaceComponents.Empty();
+	DynamicInteractableComponents.Empty();
+	DynamicExitComponents.Empty();
 	ActiveLocomotions.Empty();
 	EntityAnimStates.Empty();
 	FlickerLights.Empty();
@@ -1388,6 +1427,7 @@ void AIWSceneBuilderActor::SpawnInteractables(const FIWSceneBlueprint& Blueprint
 		Comp->SetRelativeRotation(FRotator(0.0f, Item.Rot, 0.0f));
 		ApplyPropFallbackMaterials(Comp, Item.Type);
 		SpawnedComponents.Add(Comp);
+		DynamicInteractableComponents.Add(Comp);
 
 		// Add warm firelight above braziers/campfires for immediate BG3 dungeon atmosphere
 		if (Lower.Contains(TEXT("brazier")) || Lower.Contains(TEXT("camp")) || Lower.Contains(TEXT("torch")))
@@ -1403,6 +1443,7 @@ void AIWSceneBuilderActor::SpawnInteractables(const FIWSceneBlueprint& Blueprint
 			FireLight->SetIntensity(1600.0f);
 			FireLight->SetAttenuationRadius(850.0f);
 			SpawnedComponents.Add(FireLight);
+			DynamicInteractableComponents.Add(FireLight);
 			FIWFlickerLight FL;
 			FL.LightComp = FireLight;
 			FL.BaseIntensity = 1600.0f;
@@ -1469,6 +1510,7 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 						if (UNiagaraComponent* NiagaraComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), System, WorldPos))
 						{
 							SpawnedComponents.Add(NiagaraComp);
+							DynamicSurfaceComponents.Add(NiagaraComp);
 							bSpawnedVfx = true;
 						}
 					}
@@ -1502,6 +1544,7 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 			TileMarker->SetRelativeLocation(LocalPos);
 			TileMarker->SetRelativeScale3D(FVector(1.38f, 1.38f, 0.03f));
 			SpawnedComponents.Add(TileMarker);
+			DynamicSurfaceComponents.Add(TileMarker);
 
 			if (bEmitLight && FlickerLights.Num() < 16)
 			{
@@ -1516,6 +1559,7 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 				SurfLight->SetIntensity(850.0f);
 				SurfLight->SetAttenuationRadius(360.0f);
 				SpawnedComponents.Add(SurfLight);
+				DynamicSurfaceComponents.Add(SurfLight);
 				FIWFlickerLight FL;
 				FL.LightComp = SurfLight;
 				FL.BaseIntensity = 850.0f;
@@ -1524,6 +1568,17 @@ void AIWSceneBuilderActor::SpawnSurfaces(const FIWSceneBlueprint& Blueprint)
 			}
 		}
 	}
+}
+
+bool AIWSceneBuilderActor::IsPlaceholderExitTarget(const FString& Dest)
+{
+	const FString T = Dest.TrimStartAndEnd().ToLower();
+	if (T.IsEmpty()) return true;
+	return T == TEXT("previous_location") ||
+		T.Contains(TEXT("back the way")) ||
+		T.Contains(TEXT("the way you came")) ||
+		T.Contains(TEXT("deeper into the unknown")) ||
+		T.Contains(TEXT("somewhere unknown"));
 }
 
 void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
@@ -1562,6 +1617,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 			ArchComp->SetRelativeScale3D(FVector(ArchScale));
 			ApplyPropFallbackMaterials(ArchComp, TEXT("archway"));
 			SpawnedComponents.Add(ArchComp);
+			DynamicExitComponents.Add(ArchComp);
 		}
 
 		// Threshold rune pad
@@ -1589,6 +1645,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 				}
 			}
 			SpawnedComponents.Add(PadComp);
+			DynamicExitComponents.Add(PadComp);
 		}
 
 		// Shimmering portal veil
@@ -1616,6 +1673,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 				}
 			}
 			SpawnedComponents.Add(VeilComp);
+			DynamicExitComponents.Add(VeilComp);
 		}
 
 		// Portal beacon light
@@ -1630,6 +1688,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 		PortalLight->SetIntensity(1250.0f);
 		PortalLight->SetAttenuationRadius(450.0f);
 		SpawnedComponents.Add(PortalLight);
+		DynamicExitComponents.Add(PortalLight);
 
 		if (FlickerLights.Num() < 20)
 		{
@@ -1640,7 +1699,7 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 			FlickerLights.Add(FL);
 		}
 
-		// Overhead portal label
+		// Overhead portal label (suppress internal placeholder target names like previous_location)
 		UTextRenderComponent* LabelComp = NewObject<UTextRenderComponent>(this);
 		LabelComp->SetupAttachment(SceneRoot);
 		LabelComp->RegisterComponent();
@@ -1653,12 +1712,13 @@ void AIWSceneBuilderActor::SpawnExits(const FIWSceneBlueprint& Blueprint)
 		if (!ExitTextMat) ExitTextMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/DefaultTextMaterialTranslucent.DefaultTextMaterialTranslucent"));
 		if (ExitTextMat) LabelComp->SetTextMaterial(ExitTextMat);
 		const FString ExitTitle = Exit.Label.IsEmpty() ? TEXT("Passage") : Exit.Label;
-		const FString LabelText = Exit.LeadsTo.IsEmpty()
+		const FString LabelText = IsPlaceholderExitTarget(Exit.LeadsTo)
 			? FString::Printf(TEXT("%s %s"), Exit.bLocked ? TEXT("[LOCKED]") : TEXT("[EXIT]"), *ExitTitle)
 			: FString::Printf(TEXT("%s %s\n-> %s"), Exit.bLocked ? TEXT("[LOCKED]") : TEXT("[EXIT]"), *ExitTitle, *Exit.LeadsTo);
 		LabelComp->SetText(FText::FromString(LabelText));
 		LabelComp->SetTextRenderColor(Exit.bLocked ? FColor(245, 165, 95) : FColor(115, 245, 225));
 		SpawnedComponents.Add(LabelComp);
+		DynamicExitComponents.Add(LabelComp);
 		OverheadLabels.Add(LabelComp);
 	}
 }
@@ -1877,7 +1937,7 @@ void AIWSceneBuilderActor::AttachEquipmentAndRaceVisuals(USkeletalMeshComponent*
 {
 	if (!SkelComp || !bIsLegacyHumanoid) return;
 
-	auto AttachSocketMesh = [this, SkelComp](const FString& AssetName, const FName& SocketName)
+	auto AttachSocketMesh = [this, SkelComp, &Ent](const FString& AssetName, const FName& SocketName)
 	{
 		if (AssetName.IsEmpty() || SkelComp->GetBoneIndex(SocketName) == INDEX_NONE) return;
 		const FString MeshPath = FString::Printf(TEXT("/Game/InfinityWorld/LegacyBlenderKit/weapons/%s.%s"), *AssetName, *AssetName);
@@ -1905,6 +1965,7 @@ void AIWSceneBuilderActor::AttachEquipmentAndRaceVisuals(USkeletalMeshComponent*
 			const float SafeScale = (MaxDim > 1.0f) ? FMath::Clamp(TargetMaxCm / MaxDim, 0.01f, 3.0f) : 1.0f;
 			Comp->SetWorldScale3D(FVector(SafeScale));
 			SpawnedComponents.Add(Comp);
+			EntityOwnedComponents.FindOrAdd(Ent.Id).Add(Comp);
 		}
 	};
 
@@ -1977,6 +2038,7 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 	EntityRoot->SetRelativeLocation(Pos);
 	SpawnedComponents.Add(EntityRoot);
 	EntityRoots.Add(Ent.Id, EntityRoot);
+	EntityOwnedComponents.FindOrAdd(Ent.Id).Add(EntityRoot);
 
 	USkeletalMesh* FoundSkel = nullptr;
 	UStaticMesh* FoundStatic = nullptr;
@@ -2192,6 +2254,7 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 
 		AttachEquipmentAndRaceVisuals(SkelComp, Ent, bIsLegacyHumanoid);
 		SpawnedComponents.Add(SkelComp);
+		EntityOwnedComponents.FindOrAdd(Ent.Id).Add(SkelComp);
 		VisualRoot = SkelComp;
 	}
 	else if (FoundStatic)
@@ -2204,6 +2267,7 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		StaticComp->RegisterComponent();
 		StaticComp->SetRelativeScale3D(FVector(ScaleMult));
 		SpawnedComponents.Add(StaticComp);
+		EntityOwnedComponents.FindOrAdd(Ent.Id).Add(StaticComp);
 		VisualRoot = StaticComp;
 	}
 	else if (FallbackCylinderMesh)
@@ -2217,6 +2281,7 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		TokenComp->SetRelativeLocation(FVector(0.0f, 0.0f, 90.0f));
 		TokenComp->SetRelativeScale3D(FVector(0.65f, 0.65f, 1.8f));
 		SpawnedComponents.Add(TokenComp);
+		EntityOwnedComponents.FindOrAdd(Ent.Id).Add(TokenComp);
 		VisualRoot = TokenComp;
 	}
 
@@ -2237,6 +2302,7 @@ void AIWSceneBuilderActor::SpawnSingleEntity(const FIWSceneBlueprint& Blueprint,
 		: (Ent.Faction == TEXT("npc") ? FColor(145, 255, 200) : FColor(255, 118, 108));
 	LabelComp->SetTextRenderColor(LabelColor);
 	SpawnedComponents.Add(LabelComp);
+	EntityOwnedComponents.FindOrAdd(Ent.Id).Add(LabelComp);
 	OverheadLabels.Add(LabelComp);
 
 	if (VisualRoot)
@@ -2271,8 +2337,137 @@ void AIWSceneBuilderActor::SpawnEntities(const FIWSceneBlueprint& Blueprint, con
 	}
 }
 
+void AIWSceneBuilderActor::DestroySingleEntity(const FString& EntityId)
+{
+	if (TArray<UActorComponent*>* Owned = EntityOwnedComponents.Find(EntityId))
+	{
+		for (UActorComponent* Comp : *Owned)
+		{
+			if (IsValid(Comp))
+			{
+				SpawnedComponents.Remove(Comp);
+				if (UTextRenderComponent* TC = Cast<UTextRenderComponent>(Comp))
+				{
+					OverheadLabels.Remove(TC);
+				}
+				Comp->DestroyComponent();
+			}
+		}
+		EntityOwnedComponents.Remove(EntityId);
+	}
+	EntityRoots.Remove(EntityId);
+	ActiveLocomotions.Remove(EntityId);
+	EntityAnimStates.Remove(EntityId);
+	if (ActiveSelectedHeroId == EntityId)
+	{
+		UpdateSelectionRing(TEXT(""));
+	}
+}
+
+void AIWSceneBuilderActor::DestroyComponentBucket(TArray<UActorComponent*>& Bucket)
+{
+	for (UActorComponent* Comp : Bucket)
+	{
+		if (IsValid(Comp))
+		{
+			SpawnedComponents.Remove(Comp);
+			if (UTextRenderComponent* TC = Cast<UTextRenderComponent>(Comp))
+			{
+				OverheadLabels.Remove(TC);
+			}
+			Comp->DestroyComponent();
+		}
+	}
+	Bucket.Empty();
+	FlickerLights.RemoveAll([](const FIWFlickerLight& FL) { return !FL.LightComp.IsValid(); });
+}
+
+void AIWSceneBuilderActor::SyncDynamicSceneElements(const FIWSceneBlueprint& LatestBlueprint)
+{
+	bool bSurfacesChanged = (CachedBlueprint.Surfaces.Num() != LatestBlueprint.Surfaces.Num());
+	if (!bSurfacesChanged)
+	{
+		for (int32 i = 0; i < CachedBlueprint.Surfaces.Num(); ++i)
+		{
+			const FIWSurfaceTile& A = CachedBlueprint.Surfaces[i];
+			const FIWSurfaceTile& B = LatestBlueprint.Surfaces[i];
+			if (A.X != B.X || A.Z != B.Z || A.Type != B.Type)
+			{
+				bSurfacesChanged = true;
+				break;
+			}
+		}
+	}
+	if (bSurfacesChanged)
+	{
+		DestroyComponentBucket(DynamicSurfaceComponents);
+		CachedBlueprint.Surfaces = LatestBlueprint.Surfaces;
+		SpawnSurfaces(CachedBlueprint);
+	}
+
+	bool bInteractablesChanged = (CachedBlueprint.Interactables.Num() != LatestBlueprint.Interactables.Num());
+	if (!bInteractablesChanged)
+	{
+		for (int32 i = 0; i < CachedBlueprint.Interactables.Num(); ++i)
+		{
+			const FIWInteractable& A = CachedBlueprint.Interactables[i];
+			const FIWInteractable& B = LatestBlueprint.Interactables[i];
+			if (A.Id != B.Id || A.Type != B.Type || A.X != B.X || A.Z != B.Z || A.bHidden != B.bHidden || A.State != B.State)
+			{
+				bInteractablesChanged = true;
+				break;
+			}
+		}
+	}
+	if (bInteractablesChanged)
+	{
+		DestroyComponentBucket(DynamicInteractableComponents);
+		CachedBlueprint.Interactables = LatestBlueprint.Interactables;
+		SpawnInteractables(CachedBlueprint);
+	}
+
+	bool bExitsChanged = (CachedBlueprint.Exits.Num() != LatestBlueprint.Exits.Num());
+	if (!bExitsChanged)
+	{
+		for (int32 i = 0; i < CachedBlueprint.Exits.Num(); ++i)
+		{
+			const FIWExit& A = CachedBlueprint.Exits[i];
+			const FIWExit& B = LatestBlueprint.Exits[i];
+			if (A.Id != B.Id || A.X != B.X || A.Z != B.Z || A.bLocked != B.bLocked || A.Label != B.Label || A.LeadsTo != B.LeadsTo)
+			{
+				bExitsChanged = true;
+				break;
+			}
+		}
+	}
+	if (bExitsChanged)
+	{
+		DestroyComponentBucket(DynamicExitComponents);
+		CachedBlueprint.Exits = LatestBlueprint.Exits;
+		SpawnExits(CachedBlueprint);
+	}
+}
+
 void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities)
 {
+	TSet<FString> IncomingIds;
+	for (const FIWEntity& Ent : Entities)
+	{
+		IncomingIds.Add(Ent.Id);
+	}
+	TArray<FString> StaleIds;
+	for (const TPair<FString, USceneComponent*>& Pair : EntityRoots)
+	{
+		if (!IncomingIds.Contains(Pair.Key))
+		{
+			StaleIds.Add(Pair.Key);
+		}
+	}
+	for (const FString& StaleId : StaleIds)
+	{
+		DestroySingleEntity(StaleId);
+	}
+
 	TMap<FString, FIWEntity> OldById;
 	for (const FIWEntity& OldEnt : CachedEntities)
 	{
@@ -2763,4 +2958,39 @@ void AIWSceneBuilderActor::RunAnimationUprightAudit(int32& OutTotalChecked, int3
 		OutUprightCount,
 		OutTotalChecked - OutUprightCount,
 		OutMaxAttachmentDimCm);
+}
+
+void AIWSceneBuilderActor::CountRenderedEntitiesByFaction(int32& OutParty, int32& OutEnemy, int32& OutNpc) const
+{
+	OutParty = 0;
+	OutEnemy = 0;
+	OutNpc = 0;
+	TMap<FString, FIWEntity> ById;
+	for (const FIWEntity& Ent : CachedEntities)
+	{
+		ById.Add(Ent.Id, Ent);
+	}
+	for (const TPair<FString, USceneComponent*>& Pair : EntityRoots)
+	{
+		if (!IsValid(Pair.Value)) continue;
+		const FIWEntity* EntPtr = ById.Find(Pair.Key);
+		if (!EntPtr)
+		{
+			// Orphaned root without a matching entity counts as stale enemy/ghost
+			++OutEnemy;
+			continue;
+		}
+		if (EntPtr->Faction == TEXT("party"))
+		{
+			++OutParty;
+		}
+		else if (EntPtr->Faction == TEXT("npc") || EntPtr->bIsNpc)
+		{
+			++OutNpc;
+		}
+		else
+		{
+			++OutEnemy;
+		}
+	}
 }

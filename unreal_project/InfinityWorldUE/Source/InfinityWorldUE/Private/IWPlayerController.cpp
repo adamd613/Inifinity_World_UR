@@ -253,6 +253,50 @@ void AIWPlayerController::BeginPlay()
 						LocoAudit->MidWalkChecked);
 				}), 8.25f, false);
 
+				FTimerHandle TCampEnter, TCampAudit, TCampLeave, TReturnAudit;
+				GetWorldTimerManager().SetTimer(TCampEnter, FTimerDelegate::CreateLambda([WeakBridge]()
+				{
+					if (WeakBridge.IsValid())
+					{
+						WeakBridge->GoToCampSanctuary(false);
+					}
+				}), 8.4f, false);
+
+				GetWorldTimerManager().SetTimer(TCampAudit, FTimerDelegate::CreateLambda([WeakThis, WeakBridge]()
+				{
+					if (!WeakThis.IsValid() || !WeakBridge.IsValid()) return;
+					int32 Party = 0, Enemies = 0, Npcs = 0;
+					if (AIWSceneBuilderActor* Builder = WeakThis->GetSceneBuilder())
+					{
+						Builder->CountRenderedEntitiesByFaction(Party, Enemies, Npcs);
+					}
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] CAMP_AUDIT IsCamp=%d Party=%d Enemies=%d Npcs=%d"),
+						WeakBridge->CurrentScene.bIsCamp ? 1 : 0, Party, Enemies, Npcs);
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_02c_Camp.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_2C %s"), *ShotPath);
+				}), 10.4f, false);
+
+				GetWorldTimerManager().SetTimer(TCampLeave, FTimerDelegate::CreateLambda([WeakBridge]()
+				{
+					if (WeakBridge.IsValid())
+					{
+						WeakBridge->LeaveCampSanctuary();
+					}
+				}), 10.6f, false);
+
+				GetWorldTimerManager().SetTimer(TReturnAudit, FTimerDelegate::CreateLambda([WeakThis, WeakBridge]()
+				{
+					if (!WeakThis.IsValid() || !WeakBridge.IsValid()) return;
+					int32 Party = 0, Enemies = 0, Npcs = 0;
+					if (AIWSceneBuilderActor* Builder = WeakThis->GetSceneBuilder())
+					{
+						Builder->CountRenderedEntitiesByFaction(Party, Enemies, Npcs);
+					}
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] RETURN_AUDIT IsCamp=%d Party=%d Enemies=%d Npcs=%d"),
+						WeakBridge->CurrentScene.bIsCamp ? 1 : 0, Party, Enemies, Npcs);
+				}), 12.4f, false);
+
 				GetWorldTimerManager().SetTimer(T4, FTimerDelegate::CreateLambda([WeakThis]()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
@@ -260,14 +304,14 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->ToggleDrawerTab(EIWDrawerTab::Character);
 						WeakThis->HudWidget->ToggleSkillsDrawer();
 					}
-				}), 10.2f, false);
+				}), 12.8f, false);
 
 				GetWorldTimerManager().SetTimer(T5, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03_SheetAndSkills.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3 %s"), *ShotPath);
-				}), 11.2f, false);
+				}), 13.8f, false);
 
 				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([WeakThis]()
 				{
@@ -276,20 +320,20 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
 						WeakThis->HudWidget->SetHudMode(EIWHudMode::ForgeAdventure);
 					}
-				}), 12.0f, false);
+				}), 14.6f, false);
 
 				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Forge.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
-				}), 13.0f, false);
+				}), 15.6f, false);
 
 				GetWorldTimerManager().SetTimer(T8, FTimerDelegate::CreateLambda([]()
 				{
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
 					FPlatformMisc::RequestExit(false);
-				}), 14.4f, false);
+				}), 17.0f, false);
 			}
 		}
 	}
@@ -571,6 +615,10 @@ void AIWPlayerController::PlayerTick(float DeltaTime)
 
 void AIWPlayerController::HandleSelectOrMove()
 {
+	if (FParse::Param(FCommandLine::Get(), TEXT("IWAutoTest")))
+	{
+		return;
+	}
 	if (HudWidget.IsValid() && HudWidget->IsCreatorOpen())
 	{
 		return;
@@ -603,7 +651,18 @@ void AIWPlayerController::HandleSelectOrMove()
 	{
 		if (HitEnt.Faction == TEXT("party"))
 		{
-			Bridge->SelectHero(HitEnt.Id);
+			if (!Bridge->ArmedAbilityId.IsEmpty())
+			{
+				if (HudWidget.IsValid())
+				{
+					HudWidget->AppendLogEntry(TEXT("Tactical"), FString::Printf(TEXT("Using %s on %s!"), *Bridge->ArmedAbilityId, *HitEnt.Name), FLinearColor(0.42f, 0.92f, 0.62f, 1.0f));
+				}
+				Bridge->AttackEntity(HitEnt);
+			}
+			else
+			{
+				Bridge->SelectHero(HitEnt.Id);
+			}
 		}
 		else if (HitEnt.Faction == TEXT("enemy") || HitEnt.bIsHostile)
 		{
