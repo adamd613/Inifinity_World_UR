@@ -16,6 +16,7 @@
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateBrush.h"
+#include "Rendering/DrawElements.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformProcess.h"
 #include "Engine/Texture2D.h"
@@ -78,6 +79,113 @@ namespace
 		{ TEXT("flurry_mastery"), TEXT("Flurry Mastery"), TEXT("monk"), TEXT("Bonus unarmed strike deals +2 impact damage.") },
 	};
 }
+
+/**
+ * Custom Slate vector 20-sided icosahedron (d20) widget supporting smooth spin, bounce scale,
+ * and dynamic gold/emerald/crimson facet rim highlights without external sprite sheets.
+ */
+class SIWD20DieWidget : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SIWD20DieWidget) {}
+		SLATE_ARGUMENT(FSlateFontInfo, Font)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		ChildSlot
+		[
+			SNew(SBox)
+			.WidthOverride(112.0f)
+			.HeightOverride(112.0f)
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SAssignNew(FaceNumberText, STextBlock)
+				.Text(FText::FromString(TEXT("20")))
+				.Font(InArgs._Font)
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+				.Justification(ETextJustify::Center)
+			]
+		];
+	}
+
+	void SetVisualState(int32 DisplayNumber, const FLinearColor& InRimColor, const FLinearColor& InFacetColor, float AngleRad, float Scale)
+	{
+		RimColor = InRimColor;
+		FacetColor = InFacetColor;
+		if (FaceNumberText.IsValid())
+		{
+			FaceNumberText->SetText(FText::FromString(FString::Printf(TEXT("%d"), DisplayNumber)));
+			FaceNumberText->SetColorAndOpacity(FSlateColor(InRimColor * 0.25f + FLinearColor(0.75f, 0.75f, 0.75f, 1.0f)));
+		}
+		SetRenderTransform(FSlateRenderTransform(Concatenate(FScale2f(Scale, Scale), FQuat2f(AngleRad))));
+	}
+
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+		FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
+	{
+		const FVector2D Size = AllottedGeometry.GetLocalSize();
+		const FVector2D Center = Size * 0.5f;
+		const float OuterR = FMath::Min(Size.X, Size.Y) * 0.43f;
+		const float GlowR = OuterR + 4.0f;
+		const float InnerR = OuterR * 0.54f;
+
+		TArray<FVector2D> OuterHex;
+		TArray<FVector2D> GlowHex;
+		OuterHex.Reserve(7);
+		GlowHex.Reserve(7);
+		for (int32 i = 0; i <= 6; ++i)
+		{
+			const float Ang = FMath::DegreesToRadians(static_cast<float>(i % 6) * 60.0f - 90.0f);
+			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+			OuterHex.Add(Center + Dir * OuterR);
+			GlowHex.Add(Center + Dir * GlowR);
+		}
+
+		FVector2D InnerTri[3];
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float Ang = FMath::DegreesToRadians(static_cast<float>(i) * 120.0f - 90.0f);
+			InnerTri[i] = Center + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * InnerR;
+		}
+
+		// Soft outer aura ring
+		FLinearColor GlowCol = RimColor;
+		GlowCol.A = 0.36f;
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), GlowHex, ESlateDrawEffect::None, GlowCol, true, 5.5f);
+
+		// Inner icosahedron triangular face & faceted spokes connecting outer hex vertices
+		TArray<FVector2D> InnerTriLoop = { InnerTri[0], InnerTri[1], InnerTri[2], InnerTri[0] };
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), InnerTriLoop, ESlateDrawEffect::None, FacetColor, true, 1.8f);
+
+		auto DrawEdge = [&](const FVector2D& A, const FVector2D& B)
+		{
+			TArray<FVector2D> Seg = { A, B };
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), Seg, ESlateDrawEffect::None, FacetColor, true, 1.35f);
+		};
+		DrawEdge(OuterHex[0], InnerTri[0]);
+		DrawEdge(OuterHex[1], InnerTri[0]);
+		DrawEdge(OuterHex[1], InnerTri[1]);
+		DrawEdge(OuterHex[2], InnerTri[1]);
+		DrawEdge(OuterHex[3], InnerTri[1]);
+		DrawEdge(OuterHex[3], InnerTri[2]);
+		DrawEdge(OuterHex[4], InnerTri[2]);
+		DrawEdge(OuterHex[5], InnerTri[2]);
+		DrawEdge(OuterHex[5], InnerTri[0]);
+
+		// Crisp outer bevel border
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), OuterHex, ESlateDrawEffect::None, RimColor, true, 2.8f);
+
+		return SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 3, InWidgetStyle, bParentEnabled);
+	}
+
+private:
+	TSharedPtr<STextBlock> FaceNumberText;
+	FLinearColor RimColor = FLinearColor(0.95f, 0.78f, 0.34f, 1.0f);
+	FLinearColor FacetColor = FLinearColor(0.75f, 0.62f, 0.32f, 0.85f);
+};
 
 FSlateFontInfo SIWGameHudWidget::MakeTitleFont(int32 Size, bool bOutline) const
 {
@@ -2214,81 +2322,88 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 		]
 
 		// ═══════════════════════════════════════════════════════════════════════
-		// MODE 4: INTERACTIVE D20 DICE ROLL BANNER + INSPIRATION REROLL
+		// MODE 4: ANIMATED TUMBLING d20 ROLL SHOWCASE + INSPIRATION REROLL
 		// ═══════════════════════════════════════════════════════════════════════
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Top)
-		.Padding(FMargin(0.0f, 92.0f, 0.0f, 0.0f))
+		.Padding(FMargin(0.0f, 96.0f, 0.0f, 0.0f))
 		[
 			SAssignNew(DiceBannerRoot, SBorder)
 			.Visibility(EVisibility::Collapsed)
 			.BorderImage(LandingCardBrush.Get())
-			.Padding(FMargin(22.0f, 12.0f))
+			.Padding(FMargin(24.0f, 16.0f))
 			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
+				SNew(SBox)
+				.WidthOverride(368.0f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.0f, 0.0f, 16.0f, 0.0f))
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SNew(SBorder)
-						.BorderImage(PortraitFrameBrush.Get())
-						.Padding(FMargin(14.0f, 6.0f))
-						[
-							SAssignNew(DiceTotalText, STextBlock)
-							.Text(FText::FromString(TEXT("20")))
-							.Font(MakeTitleFont(26, true))
-							.ColorAndOpacity(FSlateColor(GoldText))
-						]
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 						[
 							SAssignNew(DiceTitleText, STextBlock)
-							.Text(FText::FromString(TEXT("Brannoc — Persuasion Check")))
-							.Font(MakeTitleFont(12, false))
-							.ColorAndOpacity(FSlateColor(IvoryText))
+							.Text(FText::FromString(TEXT("BRANNOC — PERCEPTION CHECK")))
+							.Font(MakeTitleFont(11, false))
+							.ColorAndOpacity(FSlateColor(GoldText))
+							.AutoWrapText(true)
 						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f))
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
 						[
-							SAssignNew(DiceBreakdownText, STextBlock)
-							.Text(FText::FromString(TEXT("d20 (16) + 4  ·  vs DC 14")))
-							.Font(MakeHudFont(false, 10))
-							.ColorAndOpacity(FSlateColor(MutedText))
-						]
-						+ SVerticalBox::Slot().AutoHeight()
-						[
-							SAssignNew(DiceOutcomeText, STextBlock)
-							.Text(FText::FromString(TEXT("SUCCESS")))
-							.Font(MakeHudFont(true, 10))
-							.ColorAndOpacity(FSlateColor(FLinearColor(0.36f, 0.90f, 0.56f, 1.0f)))
+							SNew(SButton)
+							.ButtonStyle(&GhostButtonStyle)
+							.OnClicked(this, &SIWGameHudWidget::OnDismissDiceBannerClicked)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("✕")))
+								.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText))
+							]
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(FMargin(12.0f, 0.0f, 0.0f, 0.0f))
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 10.0f, 0.0f, 8.0f))
 					[
-						SNew(SButton)
+						SAssignNew(DiceDieWidget, SIWD20DieWidget)
+						.Font(MakeTitleFont(30, true))
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 2.0f))
+					[
+						SAssignNew(DiceBreakdownText, STextBlock)
+						.Text(FText::FromString(TEXT("Rolling d20...")))
+						.Font(MakeHudFont(true, 11))
+						.ColorAndOpacity(FSlateColor(IvoryText))
+						.Justification(ETextJustify::Center)
+						.AutoWrapText(true)
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 4.0f, 0.0f, 0.0f))
+					[
+						SAssignNew(DiceOutcomeText, STextBlock)
+						.Text(FText::FromString(TEXT("SUCCESS")))
+						.Font(MakeTitleFont(14, true))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.36f, 0.90f, 0.56f, 1.0f)))
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+					[
+						SAssignNew(DiceInspirationBtn, SButton)
+						.Visibility(EVisibility::Collapsed)
+						.ButtonStyle(&PrimaryGoldButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnSpendInspirationRerollClicked)
+						[
+							SAssignNew(DiceInspirationBtnText, STextBlock)
+							.Text(FText::FromString(TEXT("★ Spend Inspiration to Reroll (Adv)")))
+							.Font(MakeHudFont(true, 9))
+							.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 6.0f, 0.0f, 0.0f))
+					[
+						SAssignNew(DiceContinueBtn, SButton)
+						.Visibility(EVisibility::Collapsed)
 						.ButtonStyle(&GhostButtonStyle)
 						.OnClicked(this, &SIWGameHudWidget::OnDismissDiceBannerClicked)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("✕")))
-							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(MutedText))
+							SNew(STextBlock).Text(FText::FromString(TEXT("Continue ➔")))
+							.Font(MakeHudFont(true, 9)).ColorAndOpacity(FSlateColor(IvoryText))
 						]
-					]
-				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
-				[
-					SAssignNew(DiceInspirationBtn, SButton)
-					.Visibility(EVisibility::Collapsed)
-					.ButtonStyle(&PrimaryGoldButtonStyle)
-					.OnClicked(this, &SIWGameHudWidget::OnSpendInspirationRerollClicked)
-					[
-						SAssignNew(DiceInspirationBtnText, STextBlock)
-						.Text(FText::FromString(TEXT("★ Spend Inspiration to Reroll (Adv)")))
-						.Font(MakeHudFont(true, 9))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
 					]
 				]
 			]
@@ -4690,7 +4805,138 @@ void SIWGameHudWidget::Tick(const FGeometry& AllottedGeometry, const double InCu
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 
-	if (DiceBannerRemainingSec > 0.0f)
+	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
+	auto ResolveSettledColors = [this](FLinearColor& OutRim, FLinearColor& OutFacet)
+	{
+		if (ActiveDiceRoll.bCritical)
+		{
+			OutRim = FLinearColor(0.98f, 0.84f, 0.30f, 1.0f);
+			OutFacet = FLinearColor(0.95f, 0.72f, 0.22f, 0.85f);
+		}
+		else if (ActiveDiceRoll.bHasDC && !ActiveDiceRoll.bSuccess)
+		{
+			OutRim = FLinearColor(0.94f, 0.34f, 0.34f, 1.0f);
+			OutFacet = FLinearColor(0.75f, 0.24f, 0.24f, 0.80f);
+		}
+		else if (ActiveDiceRoll.bHasDC)
+		{
+			OutRim = FLinearColor(0.30f, 0.90f, 0.56f, 1.0f);
+			OutFacet = FLinearColor(0.24f, 0.70f, 0.45f, 0.80f);
+		}
+		else
+		{
+			OutRim = FLinearColor(0.94f, 0.78f, 0.38f, 1.0f);
+			OutFacet = FLinearColor(0.72f, 0.58f, 0.28f, 0.80f);
+		}
+	};
+
+	if (bDiceRollAnimating)
+	{
+		DiceAnimElapsedSec += InDeltaTime;
+		const float T = FMath::Clamp(DiceAnimElapsedSec / FMath::Max(0.2f, DiceAnimDurationSec), 0.0f, 1.0f);
+		const float EaseOut = 1.0f - FMath::Pow(1.0f - T, 3.0f);
+		const float AngleRad = (2.5f * 2.0f * PI) * EaseOut;
+		const float BounceScale = 1.0f + 0.14f * FMath::Abs(FMath::Sin(T * PI * 3.0f)) * (1.0f - T);
+
+		if (DiceAnimElapsedSec >= DiceNextFaceSwapSec)
+		{
+			const int32 Sides = FMath::Max(4, ActiveDiceRoll.Sides);
+			int32 NextFace = FMath::RandRange(1, Sides);
+			if (NextFace == DiceDisplayedFace) NextFace = (NextFace % Sides) + 1;
+			DiceDisplayedFace = NextFace;
+			DiceNextFaceSwapSec = DiceAnimElapsedSec + FMath::Lerp(0.045f, 0.13f, T * T);
+		}
+
+		if (DiceDieWidget.IsValid())
+		{
+			const FLinearColor RollRim(0.45f, 0.78f, 0.98f, 1.0f);
+			const FLinearColor RollFacet(0.28f, 0.52f, 0.82f, 0.82f);
+			DiceDieWidget->SetVisualState(DiceDisplayedFace, RollRim, RollFacet, AngleRad, BounceScale);
+		}
+
+		if (T >= 1.0f)
+		{
+			bDiceRollAnimating = false;
+			DiceImpactPopSec = 0.32f;
+			DiceDisplayedFace = ActiveDiceRoll.DieResult;
+
+			FLinearColor RimCol, FacetCol;
+			ResolveSettledColors(RimCol, FacetCol);
+			if (DiceDieWidget.IsValid())
+			{
+				DiceDieWidget->SetVisualState(ActiveDiceRoll.DieResult, RimCol, FacetCol, 0.0f, 1.18f);
+			}
+
+			if (DiceBreakdownText.IsValid())
+			{
+				const FString ModStr = ActiveDiceRoll.Modifier >= 0
+					? FString::Printf(TEXT("+ %d"), ActiveDiceRoll.Modifier)
+					: FString::Printf(TEXT("- %d"), FMath::Abs(ActiveDiceRoll.Modifier));
+				const FString DcStr = ActiveDiceRoll.bHasDC ? FString::Printf(TEXT("  (DC %d)"), ActiveDiceRoll.DC) : TEXT("");
+				DiceBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("Die: %d %s = %d%s"),
+					ActiveDiceRoll.DieResult, *ModStr, ActiveDiceRoll.Total, *DcStr)));
+			}
+			if (DiceOutcomeText.IsValid())
+			{
+				if (ActiveDiceRoll.bCritical)
+				{
+					DiceOutcomeText->SetText(FText::FromString(TEXT("★ CRITICAL SUCCESS! ★")));
+					DiceOutcomeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.84f, 0.34f, 1.0f)));
+				}
+				else if (ActiveDiceRoll.bHasDC)
+				{
+					DiceOutcomeText->SetText(FText::FromString(ActiveDiceRoll.bSuccess ? TEXT("✓ SUCCESS") : TEXT("✗ FAILURE")));
+					DiceOutcomeText->SetColorAndOpacity(FSlateColor(ActiveDiceRoll.bSuccess ? FLinearColor(0.36f, 0.90f, 0.56f, 1.0f) : FLinearColor(0.94f, 0.38f, 0.36f, 1.0f)));
+				}
+				else
+				{
+					DiceOutcomeText->SetText(FText::FromString(FormatDisplayLabel(ActiveDiceRoll.Kind).ToUpper()));
+					DiceOutcomeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.94f, 0.78f, 0.38f, 1.0f)));
+				}
+				DiceOutcomeText->SetVisibility(EVisibility::Visible);
+			}
+
+			const bool bCanReroll = Bridge && Bridge->PartyInspiration > 0 && !ActiveDiceRoll.bCritical && ActiveDiceRoll.bHasDC && !ActiveDiceRoll.Label.Contains(TEXT("[Inspired]"));
+			if (DiceInspirationBtn.IsValid())
+			{
+				DiceInspirationBtn->SetVisibility(bCanReroll ? EVisibility::Visible : EVisibility::Collapsed);
+			}
+			if (DiceInspirationBtnText.IsValid() && bCanReroll)
+			{
+				DiceInspirationBtnText->SetText(FText::FromString(FString::Printf(TEXT("★ Spend Inspiration to Reroll (%d Left)"), Bridge->PartyInspiration)));
+			}
+			if (DiceContinueBtn.IsValid())
+			{
+				DiceContinueBtn->SetVisibility(EVisibility::Visible);
+			}
+			if (Bridge)
+			{
+				if (ActiveDiceRoll.bHasDC)
+				{
+					Bridge->PlaySfx(ActiveDiceRoll.bSuccess ? TEXT("SFX_DiceSuccess") : TEXT("SFX_DiceFail"), 0.72f);
+				}
+				else if (ActiveDiceRoll.bCritical)
+				{
+					Bridge->PlaySfx(TEXT("SFX_DiceSuccess"), 0.82f);
+				}
+			}
+			DiceBannerRemainingSec = bCanReroll ? 8.5f : 4.2f;
+		}
+	}
+	else if (DiceImpactPopSec > 0.0f)
+	{
+		DiceImpactPopSec = FMath::Max(0.0f, DiceImpactPopSec - InDeltaTime);
+		const float PopPhase = DiceImpactPopSec / 0.32f;
+		const float Scale = 1.0f + 0.24f * FMath::Sin(PopPhase * PI);
+		if (DiceDieWidget.IsValid())
+		{
+			FLinearColor RimCol, FacetCol;
+			ResolveSettledColors(RimCol, FacetCol);
+			DiceDieWidget->SetVisualState(ActiveDiceRoll.DieResult, RimCol, FacetCol, 0.0f, Scale);
+		}
+	}
+
+	if (!bDiceRollAnimating && DiceBannerRemainingSec > 0.0f)
 	{
 		DiceBannerRemainingSec -= InDeltaTime;
 		if (DiceBannerRemainingSec <= 0.0f && DiceBannerRoot.IsValid())
@@ -4715,55 +4961,47 @@ void SIWGameHudWidget::ShowDiceRollBanner(const FIWRollRecord& Roll)
 	if (!DiceBannerRoot.IsValid()) return;
 	UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get();
 
-	if (DiceTotalText.IsValid())
-	{
-		DiceTotalText->SetText(FText::FromString(FString::Printf(TEXT("%d"), Roll.Total)));
-	}
+	ActiveDiceRoll = Roll;
+	bDiceRollAnimating = true;
+	DiceAnimElapsedSec = 0.0f;
+	DiceAnimDurationSec = 0.95f;
+	DiceNextFaceSwapSec = 0.0f;
+	DiceImpactPopSec = 0.0f;
+	DiceBannerRemainingSec = 0.0f;
+	DiceDisplayedFace = FMath::RandRange(1, FMath::Max(4, Roll.Sides));
+
 	if (DiceTitleText.IsValid())
 	{
 		const FString Actor = Roll.ActorName.IsEmpty() ? TEXT("Party") : Roll.ActorName;
 		const FString Label = Roll.Label.IsEmpty() ? FormatDisplayLabel(Roll.Kind) : Roll.Label;
-		DiceTitleText->SetText(FText::FromString(FString::Printf(TEXT("%s  —  %s"), *Actor, *Label)));
+		DiceTitleText->SetText(FText::FromString(FString::Printf(TEXT("%s  ·  %s"), *Actor.ToUpper(), *Label.ToUpper())));
 	}
 	if (DiceBreakdownText.IsValid())
 	{
-		const FString ModStr = Roll.Modifier >= 0
-			? FString::Printf(TEXT("+ %d"), Roll.Modifier)
-			: FString::Printf(TEXT("- %d"), FMath::Abs(Roll.Modifier));
-		const FString DcStr = Roll.bHasDC ? FString::Printf(TEXT("  ·  vs DC %d"), Roll.DC) : TEXT("");
-		DiceBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("d%d (%d) %s%s"), Roll.Sides, Roll.DieResult, *ModStr, *DcStr)));
+		DiceBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("Rolling d%d..."), FMath::Max(4, Roll.Sides))));
 	}
 	if (DiceOutcomeText.IsValid())
 	{
-		if (Roll.bCritical)
-		{
-			DiceOutcomeText->SetText(FText::FromString(TEXT("CRITICAL TRIUMPH!")));
-			DiceOutcomeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.84f, 0.34f, 1.0f)));
-		}
-		else if (Roll.bHasDC)
-		{
-			DiceOutcomeText->SetText(FText::FromString(Roll.bSuccess ? TEXT("SUCCESS") : TEXT("FAILURE")));
-			DiceOutcomeText->SetColorAndOpacity(FSlateColor(Roll.bSuccess ? FLinearColor(0.36f, 0.90f, 0.56f, 1.0f) : FLinearColor(0.94f, 0.38f, 0.36f, 1.0f)));
-		}
-		else
-		{
-			DiceOutcomeText->SetText(FText::FromString(FormatDisplayLabel(Roll.Kind).ToUpper()));
-			DiceOutcomeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.94f, 0.78f, 0.38f, 1.0f)));
-		}
+		DiceOutcomeText->SetVisibility(EVisibility::Collapsed);
 	}
-
-	const bool bCanReroll = Bridge && Bridge->PartyInspiration > 0 && !Roll.bCritical && Roll.bHasDC && !Roll.Label.Contains(TEXT("[Inspired]"));
 	if (DiceInspirationBtn.IsValid())
 	{
-		DiceInspirationBtn->SetVisibility(bCanReroll ? EVisibility::Visible : EVisibility::Collapsed);
+		DiceInspirationBtn->SetVisibility(EVisibility::Collapsed);
 	}
-	if (DiceInspirationBtnText.IsValid() && bCanReroll)
+	if (DiceContinueBtn.IsValid())
 	{
-		DiceInspirationBtnText->SetText(FText::FromString(FString::Printf(TEXT("★ Spend Inspiration to Reroll (%d Left)"), Bridge->PartyInspiration)));
+		DiceContinueBtn->SetVisibility(EVisibility::Collapsed);
+	}
+	if (DiceDieWidget.IsValid())
+	{
+		DiceDieWidget->SetVisualState(DiceDisplayedFace, FLinearColor(0.45f, 0.78f, 0.98f, 1.0f), FLinearColor(0.28f, 0.52f, 0.82f, 0.82f), 0.0f, 1.08f);
+	}
+	if (Bridge)
+	{
+		Bridge->PlaySfx(TEXT("SFX_DiceRoll"), 0.82f);
 	}
 
-	DiceBannerRemainingSec = bCanReroll ? 7.5f : 4.5f;
-	DiceBannerRoot->SetVisibility(bCanReroll ? EVisibility::Visible : EVisibility::SelfHitTestInvisible);
+	DiceBannerRoot->SetVisibility(EVisibility::Visible);
 }
 
 void SIWGameHudWidget::RefreshInitiativeBar()
@@ -6559,6 +6797,7 @@ void SIWGameHudWidget::ShowFleeModal(const FIWFleeAssessment& Assessment)
 
 FReply SIWGameHudWidget::OnSpendInspirationRerollClicked()
 {
+	bDiceRollAnimating = false;
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
 	{
 		Bridge->SpendInspirationReroll();
@@ -6572,6 +6811,7 @@ FReply SIWGameHudWidget::OnSpendInspirationRerollClicked()
 
 FReply SIWGameHudWidget::OnDismissDiceBannerClicked()
 {
+	bDiceRollAnimating = false;
 	DiceBannerRemainingSec = 0.0f;
 	if (DiceBannerRoot.IsValid()) DiceBannerRoot->SetVisibility(EVisibility::Collapsed);
 	return FReply::Handled();

@@ -10,6 +10,7 @@
 #include "Fonts/CompositeFont.h"
 
 class UIWGameBridgeSubsystem;
+class SIWD20DieWidget;
 class SVerticalBox;
 class SScrollBox;
 class SHorizontalBox;
@@ -215,12 +216,21 @@ private:
 	TSharedPtr<STextBlock> InitiativeActionStateText;
 
 	TSharedPtr<SWidget> DiceBannerRoot;
+	TSharedPtr<SIWD20DieWidget> DiceDieWidget;
 	TSharedPtr<STextBlock> DiceTitleText;
 	TSharedPtr<STextBlock> DiceTotalText;
 	TSharedPtr<STextBlock> DiceBreakdownText;
 	TSharedPtr<STextBlock> DiceOutcomeText;
 	TSharedPtr<SButton> DiceInspirationBtn;
 	TSharedPtr<STextBlock> DiceInspirationBtnText;
+	TSharedPtr<SButton> DiceContinueBtn;
+	FIWRollRecord ActiveDiceRoll;
+	bool bDiceRollAnimating = false;
+	float DiceAnimElapsedSec = 0.0f;
+	float DiceAnimDurationSec = 0.95f;
+	float DiceNextFaceSwapSec = 0.0f;
+	int32 DiceDisplayedFace = 20;
+	float DiceImpactPopSec = 0.0f;
 	float DiceBannerRemainingSec = 0.0f;
 
 	// Phase 2 Tactical Hover HUD, Quick-Interact Popover, XP Toast, Flee Modal

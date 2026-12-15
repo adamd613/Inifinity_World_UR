@@ -1383,14 +1383,6 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 					}
 					LastDiceRoll = Roll;
 					OnDiceRollReceived.Broadcast(LastDiceRoll);
-					if (Roll.bHasDC)
-					{
-						PlaySfx(Roll.bSuccess ? TEXT("SFX_DiceSuccess") : TEXT("SFX_DiceFail"), 0.68f);
-					}
-					else
-					{
-						PlaySfx(TEXT("SFX_DiceRoll"), 0.72f);
-					}
 				}
 				break;
 			}

@@ -241,7 +241,7 @@ def build_humanoid_bones(pts: List[Vector], h: float) -> Tuple[List[BoneDef], Di
         ("Foot_R", (hip_rx, leg_ry + 0.01 * h, ankle_z), (hip_rx, leg_ry - 0.075 * h, 0.015 * h), "Shin_R"),
         ("Toe_R", (hip_rx, leg_ry - 0.075 * h, 0.015 * h), (hip_rx, leg_ry - 0.125 * h, 0.0), "Foot_R"),
     ]
-    return bones, {"pelvis_z": pelvis_z, "chest_z": chest_z, "sh_outer": sh_outer, "height": h}
+    return bones, {"pelvis_z": pelvis_z, "chest_z": chest_z, "chest_y": chest_y, "sh_outer": sh_outer, "height": h}
 
 
 def build_winged_dragon_bones(pts: List[Vector], h: float) -> Tuple[List[BoneDef], Dict[str, float]]:
@@ -397,14 +397,91 @@ def assign_anatomical_skin_weights(
         arm_mod = mesh_obj.modifiers.new("Armature", "ARMATURE")
     arm_mod.object = arm_obj
     arm_mod.use_vertex_groups = True
+    arm_mod.use_deform_preserve_volume = True
 
     h = meta.get("height", 1.8)
     pelvis_z = meta.get("pelvis_z", 0.50 * h)
+    chest_y = meta.get("chest_y", 0.0)
     sh_outer = meta.get("sh_outer", 0.115 * h)
-    hand_bones = {b: (hd, tl) for b, hd, tl in deform_bones if b in ("Hand_L", "Hand_R")}
+    bone_map = {b: (hd, tl) for b, hd, tl in deform_bones}
+    hand_bones = {b: bone_map[b] for b in ("Hand_L", "Hand_R") if b in bone_map}
 
     verts = mesh_obj.data.vertices
-    sigma = max(0.05, 0.11 * h)
+    sigma = max(0.05, 0.115 * h)
+
+    # Detect rigid protruding weapon/shield/staff connected components on humanoids
+    rigid_owner: Dict[int, str] = {}
+    if archetype == "humanoid" and "Hand_R" in hand_bones and "Hand_L" in hand_bones:
+        from collections import deque
+
+        adj: List[List[int]] = [[] for _ in range(len(verts))]
+        for e in mesh_obj.data.edges:
+            v0, v1 = e.vertices[0], e.vertices[1]
+            adj[v0].append(v1)
+            adj[v1].append(v0)
+
+        leg_segs = [bone_map[b] for b in ("Thigh_L", "Shin_L", "Foot_L", "Toe_L", "Thigh_R", "Shin_R", "Foot_R", "Toe_R") if b in bone_map]
+        upper_arm_segs = [bone_map[b] for b in ("UpperArm_L", "UpperArm_R") if b in bone_map]
+        forearm_segs = [bone_map[b] for b in ("Forearm_L", "Forearm_R") if b in bone_map]
+
+        def min_seg_dist(pt: Vector, segs: Sequence[Tuple[Vector, Vector]]) -> float:
+            return min((point_to_segment_dist(pt, a, b)[0] for a, b in segs), default=999.0)
+
+        def in_forearm_tube(pt: Vector) -> bool:
+            for a, b in forearm_segs:
+                d, t = point_to_segment_dist(pt, a, b)
+                if t < 0.72 and d < 0.065 * h:
+                    return True
+            return False
+
+        def is_envelope_equip(pt: Vector) -> bool:
+            # Never lock trailing back cloaks/capes (+Y) onto a single hand
+            if pt.y > 0.16 * h:
+                return False
+            # Exclude torso/head core cylinder
+            if pt.z <= 1.01 * h and math.hypot(pt.x, pt.y - chest_y) <= 0.18 * h:
+                return False
+            if min_seg_dist(pt, leg_segs) <= 0.095 * h:
+                return False
+            if min_seg_dist(pt, upper_arm_segs) <= 0.068 * h:
+                return False
+            if in_forearm_tube(pt):
+                return False
+            return True
+
+        def is_seed_equip(pt: Vector) -> bool:
+            if not is_envelope_equip(pt):
+                return False
+            if pt.z <= 1.01 * h and math.hypot(pt.x, pt.y - chest_y) <= 0.215 * h:
+                return False
+            return (
+                abs(pt.x) > 0.26 * h
+                or pt.y < -0.19 * h
+                or pt.z > 1.01 * h
+                or (pt.z < pelvis_z and (abs(pt.x) > 0.21 * h or pt.y < -0.16 * h))
+            )
+
+        visited = set()
+        for v in verts:
+            if v.index in visited or not is_seed_equip(v.co):
+                continue
+            comp: List[int] = []
+            q = deque([v.index])
+            visited.add(v.index)
+            while q:
+                cur = q.popleft()
+                comp.append(cur)
+                for nb in adj[cur]:
+                    if nb not in visited and is_envelope_equip(verts[nb].co):
+                        visited.add(nb)
+                        q.append(nb)
+            if not comp:
+                continue
+            min_l = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_L"])[0] for vi in comp)
+            min_r = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_R"])[0] for vi in comp)
+            owner = "Hand_L" if min_l < min_r else "Hand_R"
+            for vi in comp:
+                rigid_owner[vi] = owner
 
     for v in verts:
         p = v.co
@@ -466,15 +543,32 @@ def assign_anatomical_skin_weights(
                 if norm_w > 0.01:
                     mesh_obj.vertex_groups[bname].add([v.index], norm_w, "REPLACE")
 
-    # Multi-pass smooth blending + strict normalization across all vertices
+    # Multi-pass smooth blending + strict normalization across body vertices
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
     try:
-        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.38, repeat=2, expand=0.0)
+        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.28, repeat=2, expand=0.0)
         bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
     except Exception:
         pass
     bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Lock rigid protruding weapon/shield vertices 100% onto their owning hand so blades stay arrow-straight
+    if rigid_owner:
+        all_vgs = list(mesh_obj.vertex_groups)
+        hand_indices = {"Hand_L": [], "Hand_R": []}
+        for vi, owner in rigid_owner.items():
+            for vg in all_vgs:
+                if vg.name != owner:
+                    try:
+                        vg.remove([vi])
+                    except RuntimeError:
+                        pass
+            hand_indices[owner].append(vi)
+        for owner, vis in hand_indices.items():
+            if vis:
+                mesh_obj.vertex_groups[owner].add(vis, 1.0, "REPLACE")
+        meta["rigid_equip_verts"] = float(len(rigid_owner))
 
     # Verify 100% vertex coverage
     unweighted = sum(1 for v in verts if not v.groups or sum(g.weight for g in v.groups) < 0.5)
@@ -611,32 +705,44 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
         "Toe_R": ("DEF-toe.R", "DEF-foot.R"),
     }
 
-    R_src_rest: Dict[str, Matrix] = {}
+    # Capture relaxed standing Idle_Loop frame 1 as the neutral reference (avoids T-pose -> A-pose inward arm collapse!)
+    idle_ref_act = bpy.data.actions.get("Idle_Loop")
+    if not idle_ref_act or idle_ref_act in existing_actions:
+        raise RuntimeError("Missing Quaternius reference action 'Idle_Loop'")
+    ad_src = src_arm.animation_data or src_arm.animation_data_create()
+    ad_src.use_nla = False
+    ad_src.action = idle_ref_act
+    bpy.context.scene.frame_set(int(round(idle_ref_act.frame_range[0])))
+    bpy.context.view_layer.update()
+
+    R_src_ref: Dict[str, Matrix] = {}
     for _, (sb, sp) in BONE_MAP.items():
-        if sb in src_arm.data.bones:
-            R_src_rest[sb] = M_align @ src_arm.data.bones[sb].matrix_local.to_3x3()
-        if sp and sp in src_arm.data.bones and sp not in R_src_rest:
-            R_src_rest[sp] = M_align @ src_arm.data.bones[sp].matrix_local.to_3x3()
+        if sb in src_arm.pose.bones:
+            R_src_ref[sb] = M_align @ src_arm.pose.bones[sb].matrix.to_3x3()
+        if sp and sp in src_arm.pose.bones and sp not in R_src_ref:
+            R_src_ref[sp] = M_align @ src_arm.pose.bones[sp].matrix.to_3x3()
+
+    src_hips_ref_pb = src_arm.pose.bones.get("DEF-hips")
+    src_hips_ref_head = src_hips_ref_pb.matrix.translation.copy() if src_hips_ref_pb else src_arm.data.bones["DEF-hips"].head_local.copy()
 
     R_tgt_rest: Dict[str, Matrix] = {}
     for tb in BONE_MAP.keys():
         if tb in arm_obj.data.bones:
             R_tgt_rest[tb] = arm_obj.data.bones[tb].matrix_local.to_3x3()
 
-    src_hips_rest_head = src_arm.data.bones["DEF-hips"].head_local.copy()
-    pelvis_scale = clamp(meta.get("pelvis_z", 0.90) / max(0.30, src_hips_rest_head.z), 0.55, 1.35)
+    pelvis_scale = clamp(meta.get("pelvis_z", 0.90) / max(0.30, src_hips_ref_head.z), 0.55, 1.35)
 
     CLIP_SPECS: List[Tuple[str, str, float, float]] = [
         # (target_suffix, src_action_name, base_weight, arm_weight)
-        ("idle", "Idle_Loop", 1.0, 0.75),
-        ("idle_combat", "Sword_Idle", 1.0, 0.70),
-        ("idle_glance", "Idle_Talking_Loop", 0.55, 0.45),
-        ("walk", "Walk_Loop", 1.0, 0.65),
-        ("run", "Jog_Fwd_Loop", 1.0, 0.70),
-        ("attack_melee", "Sword_Attack", 1.0, 0.85),
-        ("cast_spell", "Spell_Simple_Shoot", 1.0, 0.85),
-        ("interact", "Interact", 1.0, 0.80),
-        ("hit_flinch", "Hit_Chest", 0.85, 0.85),
+        ("idle", "Idle_Loop", 0.90, 0.45),
+        ("idle_combat", "Sword_Idle", 0.92, 0.50),
+        ("idle_glance", "Idle_Talking_Loop", 0.55, 0.35),
+        ("walk", "Walk_Loop", 1.0, 0.50),
+        ("run", "Jog_Fwd_Loop", 1.0, 0.55),
+        ("attack_melee", "Sword_Attack", 1.0, 0.78),
+        ("cast_spell", "Spell_Simple_Shoot", 1.0, 0.78),
+        ("interact", "Interact", 1.0, 0.72),
+        ("hit_flinch", "Hit_Chest", 0.85, 0.70),
     ]
 
     arm_bones = {
@@ -644,12 +750,22 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
         "Shoulder_R", "UpperArm_R", "Forearm_R", "Hand_R",
     }
 
-    ad_src = src_arm.animation_data or src_arm.animation_data_create()
     ad_tgt = arm_obj.animation_data or arm_obj.animation_data_create()
     ad_tgt.use_nla = False
     bpy.context.scene.render.fps = 30
 
     retargeted_actions: List[Tuple[str, bpy.types.Action]] = []
+
+    def compute_parent_rel_world(sb: str, sp: str) -> Optional[Matrix]:
+        src_pb = src_arm.pose.bones.get(sb)
+        src_parent_pb = src_arm.pose.bones.get(sp)
+        if not src_pb or not src_parent_pb or sb not in R_src_ref or sp not in R_src_ref:
+            return None
+        R_p_ref = R_src_ref[sp]
+        R_p_pose = M_align @ src_parent_pb.matrix.to_3x3()
+        D_ref = R_p_ref.transposed() @ R_src_ref[sb]
+        D_pose = R_p_pose.transposed() @ (M_align @ src_pb.matrix.to_3x3())
+        return R_p_ref @ (D_pose @ D_ref.transposed()) @ R_p_ref.transposed()
 
     for suffix, src_act_name, base_w, arm_w in CLIP_SPECS:
         src_act = bpy.data.actions.get(src_act_name)
@@ -672,34 +788,44 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
             bpy.context.view_layer.update()
 
             frame_quats: Dict[str, Quaternion] = {}
+            # Compute smooth combined upper-torso bend (DEF-hips -> DEF-spine.003) and split 45%/55% across Spine & Spine_Upper
+            R_torso_world = compute_parent_rel_world("DEF-spine.003", "DEF-hips")
+
             for tb, (sb, sp) in BONE_MAP.items():
                 src_pb = src_arm.pose.bones.get(sb)
-                if not src_pb or tb not in R_tgt_rest or sb not in R_src_rest:
+                if not src_pb or tb not in R_tgt_rest or sb not in R_src_ref:
                     continue
 
-                if sp is None:
-                    R_joint_world = (M_align @ src_pb.matrix.to_3x3()) @ R_src_rest[sb].transposed()
+                if tb in ("Spine", "Spine_Upper") and R_torso_world is not None:
+                    R_joint_world = R_torso_world
+                elif sp is None:
+                    R_joint_world = (M_align @ src_pb.matrix.to_3x3()) @ R_src_ref[sb].transposed()
                 else:
-                    src_parent_pb = src_arm.pose.bones.get(sp)
-                    if not src_parent_pb or sp not in R_src_rest:
+                    R_rw = compute_parent_rel_world(sb, sp)
+                    if R_rw is None:
                         continue
-                    R_p_rest = R_src_rest[sp]
-                    R_p_pose = M_align @ src_parent_pb.matrix.to_3x3()
-                    D_rest = R_p_rest.transposed() @ R_src_rest[sb]
-                    D_pose = R_p_pose.transposed() @ (M_align @ src_pb.matrix.to_3x3())
-                    R_joint_world = R_p_rest @ (D_pose @ D_rest.transposed()) @ R_p_rest.transposed()
+                    R_joint_world = R_rw
 
                 Q_tgt_local = (R_tgt_rest[tb].transposed() @ R_joint_world @ R_tgt_rest[tb]).to_quaternion()
                 if Q_tgt_local.w < 0.0:
                     Q_tgt_local.negate()
-                w = arm_w if tb in arm_bones else base_w
-                Q_final = Quaternion((1.0, 0.0, 0.0, 0.0)).slerp(Q_tgt_local, clamp(w, 0.0, 1.0))
+
+                if tb == "Spine":
+                    w = clamp(base_w * 0.45, 0.0, 1.0)
+                elif tb == "Spine_Upper":
+                    w = clamp(base_w * 0.55, 0.0, 1.0)
+                elif tb in arm_bones:
+                    w = clamp(arm_w, 0.0, 1.0)
+                else:
+                    w = clamp(base_w, 0.0, 1.0)
+
+                Q_final = Quaternion((1.0, 0.0, 0.0, 0.0)).slerp(Q_tgt_local, w)
                 frame_quats[tb] = Q_final
 
             sampled_rots.append((f - f_start + 1, frame_quats))
             src_hips_pb = src_arm.pose.bones.get("DEF-hips")
             if src_hips_pb:
-                disp_world = M_align @ (src_hips_pb.matrix.translation - src_hips_rest_head)
+                disp_world = M_align @ (src_hips_pb.matrix.translation - src_hips_ref_head)
                 raw_hips_disps.append(disp_world)
             else:
                 raw_hips_disps.append(Vector((0.0, 0.0, 0.0)))
@@ -759,8 +885,9 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
         if act not in existing_actions and not any(act == a for _, a in retargeted_actions):
             bpy.data.actions.remove(act, do_unlink=True)
 
-    # Sanity check retargeted upright posture & walk stride angle
+    # Sanity check retargeted upright posture, un-collapsed idle arms, & walk stride angle
     h = max(0.25, meta.get("height", 1.8))
+    max_idle_arm_deg = 0.0
     for suffix, act in retargeted_actions:
         if suffix not in ("idle", "idle_combat", "walk", "run"):
             continue
@@ -780,13 +907,20 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
                 min_head_dz = min(min_head_dz, pb_head.tail.z - pb_root.head.z)
             if pb_thigh:
                 thigh_xs.append(math.degrees(pb_thigh.rotation_quaternion.to_euler().x))
+            if suffix == "idle":
+                for arm_bn in ("UpperArm_L", "UpperArm_R"):
+                    pb_arm = arm_obj.pose.bones.get(arm_bn)
+                    if pb_arm:
+                        max_idle_arm_deg = max(max_idle_arm_deg, math.degrees(pb_arm.rotation_quaternion.angle))
         stride_deg = (max(thigh_xs) - min(thigh_xs)) if thigh_xs else 0.0
-        if min_head_dz <= 0.55 * h:
+        if min_head_dz <= 0.65 * h:
             raise RuntimeError(f"Upright check failed on {asset_id}_{suffix}: min_head_dz={min_head_dz:.3f}m vs H={h:.3f}m")
+        if suffix == "idle" and max_idle_arm_deg > 18.0:
+            raise RuntimeError(f"Idle arm collapse detected on {asset_id}_idle: max_idle_arm={max_idle_arm_deg:.1f}deg > 18deg")
         if suffix == "walk":
-            if stride_deg < 12.0:
+            if stride_deg < 18.0:
                 raise RuntimeError(f"Walk stride too small on {asset_id}_walk: {stride_deg:.1f} deg")
-            print(f"[Retarget OK] {asset_id}: head_dz={min_head_dz:.2f}m/{h:.2f}m walk_stride={stride_deg:.1f}deg")
+            print(f"[Retarget OK] {asset_id}: head_dz={min_head_dz:.2f}m/{h:.2f}m idle_arm={max_idle_arm_deg:.1f}deg walk_stride={stride_deg:.1f}deg rigid_verts={int(meta.get('rigid_equip_verts', 0))}")
 
     ad_tgt.action = None
     bpy.context.scene.frame_set(1)
@@ -1102,12 +1236,21 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
 
 
 def main() -> None:
+    only_set = set()
+    if "--" in sys.argv:
+        extra = sys.argv[sys.argv.index("--") + 1 :]
+        if "--only" in extra:
+            idx = extra.index("--only")
+            only_set = set(extra[idx + 1 :])
+
     count = 0
     for category in ("characters", "creatures"):
         cat_dir = os.path.join(ASSETS_ROOT, category)
         if not os.path.isdir(cat_dir):
             continue
         for asset_id in sorted(os.listdir(cat_dir)):
+            if only_set and asset_id not in only_set:
+                continue
             ad = os.path.join(cat_dir, asset_id)
             fbx_path = os.path.join(ad, f"SK_{asset_id}.fbx")
             if os.path.isfile(fbx_path):

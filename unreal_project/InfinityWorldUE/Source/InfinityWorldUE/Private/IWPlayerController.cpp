@@ -67,7 +67,7 @@ void AIWPlayerController::BeginPlay()
 				TWeakObjectPtr<AIWPlayerController> WeakThis(this);
 				TWeakObjectPtr<UIWGameBridgeSubsystem> WeakBridge(Bridge);
 
-				FTimerHandle T1, T2, T3, TWalkStart, TWalk1, TWalk2, TWalk3, TWalk4, T4, T5, T5bOpen, T5bShot, T6, T7, T8;
+				FTimerHandle T1, T2, T3, TWalkStart, TWalk1, TWalk2, TWalk3, TWalk4, T4, T5, T5bOpen, T5bShot, TDiceStart, TDiceShot, T6, T7, T8;
 				GetWorldTimerManager().SetTimer(T1, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_01_Landing.png");
@@ -347,6 +347,34 @@ void AIWPlayerController::BeginPlay()
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3B %s"), *ShotPath);
 				}), 15.1f, false);
 
+				GetWorldTimerManager().SetTimer(TDiceStart, FTimerDelegate::CreateLambda([WeakThis]()
+				{
+					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
+					{
+						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
+						FIWRollRecord SampleRoll;
+						SampleRoll.Kind = TEXT("check");
+						SampleRoll.Label = TEXT("Perception Check");
+						SampleRoll.ActorName = TEXT("Brannoc Ironvow");
+						SampleRoll.Sides = 20;
+						SampleRoll.DieResult = 17;
+						SampleRoll.Modifier = 3;
+						SampleRoll.Total = 20;
+						SampleRoll.DC = 14;
+						SampleRoll.bHasDC = true;
+						SampleRoll.bSuccess = true;
+						SampleRoll.bCritical = false;
+						WeakThis->HudWidget->ShowDiceRollBanner(SampleRoll);
+					}
+				}), 15.4f, false);
+
+				GetWorldTimerManager().SetTimer(TDiceShot, FTimerDelegate::CreateLambda([]()
+				{
+					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_03c_DiceRoll.png");
+					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_3C %s"), *ShotPath);
+				}), 16.7f, false);
+
 				GetWorldTimerManager().SetTimer(T6, FTimerDelegate::CreateLambda([WeakThis]()
 				{
 					if (WeakThis.IsValid() && WeakThis->HudWidget.IsValid())
@@ -354,20 +382,20 @@ void AIWPlayerController::BeginPlay()
 						WeakThis->HudWidget->CloseActiveOverlayOrDrawer();
 						WeakThis->HudWidget->SetHudMode(EIWHudMode::ForgeAdventure);
 					}
-				}), 15.8f, false);
+				}), 17.2f, false);
 
 				GetWorldTimerManager().SetTimer(T7, FTimerDelegate::CreateLambda([]()
 				{
 					const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("Screenshots/IWAutoTest_04_Forge.png");
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] SHOT_4 %s"), *ShotPath);
-				}), 16.8f, false);
+				}), 18.2f, false);
 
 				GetWorldTimerManager().SetTimer(T8, FTimerDelegate::CreateLambda([]()
 				{
 					UE_LOG(LogInfinityWorld, Display, TEXT("[IWAutoTest] COMPLETE"));
 					FPlatformMisc::RequestExit(false);
-				}), 18.2f, false);
+				}), 19.6f, false);
 			}
 		}
 	}
