@@ -1567,12 +1567,13 @@ void SIWGameHudWidget::Construct(const FArguments& InArgs)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
 					[
-						SNew(SButton)
-						.ButtonStyle(&PrimaryGoldButtonStyle)
-						.OnClicked(this, &SIWGameHudWidget::OnOpenCreatorClicked)
+						SAssignNew(TurnBasedToggleBtn, SButton)
+						.ButtonStyle(&GhostButtonStyle)
+						.OnClicked(this, &SIWGameHudWidget::OnToggleTurnBasedClicked)
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("New Hero")))
-							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.99f, 0.96f, 0.88f, 1.0f)))
+							SAssignNew(TurnBasedToggleText, STextBlock)
+							.Text(FText::FromString(TEXT("Turn-Based")))
+							.Font(MakeHudFont(true, 10)).ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.76f, 0.44f, 1.0f)))
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(4.0f, 0.0f))
@@ -2552,10 +2553,28 @@ void SIWGameHudWidget::RefreshAll()
 	}
 	if (TopCampBtnText.IsValid())
 	{
-		TopCampBtnText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Flee Combat") : TEXT("Camp")));
+		const FString CampLabel = Bridge->CurrentCombat.bActive
+			? TEXT("Flee to Camp")
+			: (Bridge->CurrentScene.bIsCamp ? TEXT("Leave Camp") : TEXT("Camp"));
+		TopCampBtnText->SetText(FText::FromString(CampLabel));
 		TopCampBtnText->SetColorAndOpacity(FSlateColor(Bridge->CurrentCombat.bActive
 			? FLinearColor(0.98f, 0.80f, 0.78f, 1.0f)
 			: FLinearColor(0.76f, 0.96f, 0.82f, 1.0f)));
+	}
+	if (TurnBasedToggleBtn.IsValid() && TurnBasedToggleText.IsValid())
+	{
+		TurnBasedToggleBtn->SetButtonStyle(Bridge->CurrentCombat.bActive ? &CrimsonActionButtonStyle : &GhostButtonStyle);
+		TurnBasedToggleText->SetText(FText::FromString(Bridge->CurrentCombat.bActive ? TEXT("Combat Active") : TEXT("Turn-Based")));
+		TurnBasedToggleText->SetColorAndOpacity(FSlateColor(Bridge->CurrentCombat.bActive
+			? FLinearColor(0.98f, 0.78f, 0.75f, 1.0f)
+			: FLinearColor(0.95f, 0.76f, 0.44f, 1.0f)));
+	}
+	if (ActionInputBox.IsValid())
+	{
+		ActionInputBox->SetIsReadOnly(Bridge->CurrentCombat.bActive);
+		ActionInputBox->SetHintText(FText::FromString(Bridge->CurrentCombat.bActive
+			? TEXT("Turn-Based Combat Active — Click enemies, abilities, tiles, or End Turn...")
+			: TEXT("Describe any limitless action for the AI DM (Enter to act)...")));
 	}
 	if (FleeCombatBtn.IsValid())
 	{
@@ -4101,6 +4120,14 @@ FReply SIWGameHudWidget::OnToggleMusicClicked()
 FReply SIWGameHudWidget::OnSendActionClicked()
 {
 	if (!ActionInputBox.IsValid()) return FReply::Handled();
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		if (Bridge->IsCombatActive())
+		{
+			AppendLogEntry(TEXT("System"), TEXT("Combat active — click enemies, class abilities, ground tiles to move, or End Turn."), FLinearColor(0.96f, 0.78f, 0.36f, 1.0f));
+			return FReply::Handled();
+		}
+	}
 	const FString Text = ActionInputBox->GetText().ToString().TrimStartAndEnd();
 	if (!Text.IsEmpty())
 	{
@@ -5052,6 +5079,16 @@ FReply SIWGameHudWidget::OnOpenWorldMapClicked()
 	return FReply::Handled();
 }
 
+FReply SIWGameHudWidget::OnToggleTurnBasedClicked()
+{
+	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
+	{
+		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
+		Bridge->ToggleTurnBasedMode();
+	}
+	return FReply::Handled();
+}
+
 FReply SIWGameHudWidget::OnOpenCampClicked()
 {
 	if (UIWGameBridgeSubsystem* Bridge = BridgeWeak.Get())
@@ -5061,12 +5098,16 @@ FReply SIWGameHudWidget::OnOpenCampClicked()
 		{
 			Bridge->GoToCampSanctuary(true);
 		}
+		else if (Bridge->CurrentScene.bIsCamp)
+		{
+			Bridge->LeaveCampSanctuary();
+		}
+		else
+		{
+			Bridge->GoToCampSanctuary(false);
+		}
 	}
-	if (CurrentMode == EIWHudMode::Playing || CurrentMode == EIWHudMode::Landing)
-	{
-		PreviousModeBeforeCreator = CurrentMode;
-	}
-	SetHudMode(EIWHudMode::CampSanctuary);
+	SetHudMode(EIWHudMode::Playing);
 	return FReply::Handled();
 }
 
@@ -5083,9 +5124,8 @@ FReply SIWGameHudWidget::OnFleeCombatClicked()
 	{
 		Bridge->PlaySfx(TEXT("SFX_UiClick"), 0.50f);
 		Bridge->GoToCampSanctuary(true);
-		SetHudMode(EIWHudMode::CampSanctuary);
-		RefreshAll();
 	}
+	SetHudMode(EIWHudMode::Playing);
 	return FReply::Handled();
 }
 

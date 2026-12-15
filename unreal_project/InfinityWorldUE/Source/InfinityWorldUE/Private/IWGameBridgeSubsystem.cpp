@@ -409,7 +409,7 @@ FString UIWGameBridgeSubsystem::DetectThemeFromPremiseText(const FString& Text, 
 
 void UIWGameBridgeSubsystem::SendDMAction(const FString& PayloadJson)
 {
-	SendJsonPost(TEXT("/api/chat"), PayloadJson, true);
+	SendJsonPost(TEXT("/api/ue/chat"), PayloadJson, true);
 }
 
 void UIWGameBridgeSubsystem::SendPlayerAction(const FString& ActionText)
@@ -433,6 +433,7 @@ void UIWGameBridgeSubsystem::SendPlayerAction(const FString& ActionText)
 	PayloadObj->SetStringField(TEXT("message"), Trimmed);
 	if (!SelectedHeroId.IsEmpty())
 	{
+		PayloadObj->SetStringField(TEXT("actorId"), SelectedHeroId);
 		PayloadObj->SetStringField(TEXT("activeEntityId"), SelectedHeroId);
 	}
 	if (StateObj.IsValid())
@@ -445,7 +446,264 @@ void UIWGameBridgeSubsystem::SendPlayerAction(const FString& ActionText)
 	FJsonSerializer::Serialize(PayloadObj, Writer);
 
 	OnStatusMessage.Broadcast(FString::Printf(TEXT("AI DM resolving: \"%s\"..."), *Trimmed));
-	SendJsonPost(TEXT("/api/chat"), PayloadJson, true);
+	SendJsonPost(TEXT("/api/ue/chat"), PayloadJson, true);
+}
+
+void UIWGameBridgeSubsystem::SendUeAction(const FString& ActionName, TSharedPtr<FJsonObject> ExtraParams, bool bSpeakNarration, const FString& PendingChatFollowUpPrompt)
+{
+	if (bIsBusy)
+	{
+		return;
+	}
+	if (LastRawGameStateJson.IsEmpty())
+	{
+		LoadSampleCryptOffline();
+	}
+
+	TSharedPtr<FJsonObject> StateObj;
+	if (!LastRawGameStateJson.IsEmpty())
+	{
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(LastRawGameStateJson);
+		FJsonSerializer::Deserialize(Reader, StateObj);
+	}
+
+	TSharedRef<FJsonObject> PayloadObj = ExtraParams.IsValid() ? ExtraParams.ToSharedRef() : MakeShared<FJsonObject>();
+	PayloadObj->SetStringField(TEXT("action"), ActionName);
+	if (!SelectedHeroId.IsEmpty() && !PayloadObj->HasField(TEXT("actorId")))
+	{
+		PayloadObj->SetStringField(TEXT("actorId"), SelectedHeroId);
+	}
+	if (StateObj.IsValid())
+	{
+		PayloadObj->SetObjectField(TEXT("state"), StateObj.ToSharedRef());
+	}
+
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(PayloadObj, Writer);
+
+	bIsBusy = true;
+	TWeakObjectPtr<UIWGameBridgeSubsystem> WeakThis(this);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ServerBaseUrl + TEXT("/api/ue/action"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
+	const FString TrimmedKey = CustomGeminiApiKey.TrimStartAndEnd();
+	if (!TrimmedKey.IsEmpty())
+	{
+		Request->SetHeader(TEXT("x-gemini-api-key"), TrimmedKey);
+	}
+	Request->SetContentAsString(PayloadJson);
+
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis, ActionName, bSpeakNarration, PendingChatFollowUpPrompt](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bWasSuccessful)
+		{
+			if (!WeakThis.IsValid()) return;
+			UIWGameBridgeSubsystem* Self = WeakThis.Get();
+			Self->bIsBusy = false;
+
+			if (!bWasSuccessful || !Resp.IsValid() || !EHttpResponseCodes::IsOk(Resp->GetResponseCode()))
+			{
+				const int32 Code = Resp.IsValid() ? Resp->GetResponseCode() : 0;
+				Self->OnStatusMessage.Broadcast(FString::Printf(TEXT("Action '%s' failed (HTTP %d) — check server on :8787"), *ActionName, Code));
+				return;
+			}
+
+			TSharedPtr<FJsonObject> RootObj;
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+			if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+			{
+				Self->ProcessUeEngineResponse(RootObj, bSpeakNarration);
+
+				bool bNeedsDm = false;
+				FString DmPrompt = PendingChatFollowUpPrompt;
+				if (RootObj->TryGetBoolField(TEXT("needsDmFollowUp"), bNeedsDm) && bNeedsDm)
+				{
+					FString ServerPrompt;
+					if (RootObj->TryGetStringField(TEXT("dmFollowUpPrompt"), ServerPrompt) && !ServerPrompt.IsEmpty())
+					{
+						DmPrompt = ServerPrompt;
+					}
+					if (!DmPrompt.IsEmpty())
+					{
+						Self->SendPlayerAction(DmPrompt);
+					}
+				}
+			}
+		});
+
+	Request->ProcessRequest();
+}
+
+void UIWGameBridgeSubsystem::ProcessUeEngineResponse(const TSharedPtr<FJsonObject>& RootObj, bool bSpeakNarration)
+{
+	if (!RootObj.IsValid()) return;
+
+	FString BodyStr;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyStr);
+	FJsonSerializer::Serialize(RootObj.ToSharedRef(), Writer);
+	ParseGameStateJson(BodyStr);
+
+	FString NewSelId;
+	if (RootObj->TryGetStringField(TEXT("selectedEntityId"), NewSelId) && !NewSelId.IsEmpty())
+	{
+		if (FindEntityById(NewSelId))
+		{
+			SelectedHeroId = NewSelId;
+			OnSelectedHeroChanged.Broadcast(SelectedHeroId);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SfxArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("sfxCues"), SfxArr) && SfxArr)
+	{
+		for (const auto& Val : *SfxArr)
+		{
+			FString Cue;
+			if (Val->TryGetString(Cue) && !Cue.IsEmpty())
+			{
+				PlaySfx(Cue, 0.72f);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* AnimArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("actionAnims"), AnimArr) && AnimArr)
+	{
+		for (const auto& Val : *AnimArr)
+		{
+			const TSharedPtr<FJsonObject> AObj = Val->AsObject();
+			if (!AObj.IsValid()) continue;
+			FString EntId, ActType;
+			int32 TX = 0, TZ = 0;
+			AObj->TryGetStringField(TEXT("entityId"), EntId);
+			AObj->TryGetStringField(TEXT("actionType"), ActType);
+			AObj->TryGetNumberField(TEXT("targetX"), TX);
+			AObj->TryGetNumberField(TEXT("targetZ"), TZ);
+			if (!EntId.IsEmpty() && !ActType.IsEmpty())
+			{
+				OnEntityActionTriggered.Broadcast(EntId, ActType, TX, TZ);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* FloatArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("floatingTexts"), FloatArr) && FloatArr)
+	{
+		for (const auto& Val : *FloatArr)
+		{
+			const TSharedPtr<FJsonObject> FObj = Val->AsObject();
+			if (!FObj.IsValid()) continue;
+			int32 FX = 0, FZ = 0;
+			FString Txt, Col;
+			FObj->TryGetNumberField(TEXT("x"), FX);
+			FObj->TryGetNumberField(TEXT("z"), FZ);
+			FObj->TryGetStringField(TEXT("text"), Txt);
+			FObj->TryGetStringField(TEXT("color"), Col);
+			if (!Txt.IsEmpty())
+			{
+				OnFloatingTextRequested.Broadcast(FX, FZ, Txt, Col.IsEmpty() ? TEXT("#ffffff") : Col);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* CombatLinesArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("combatLines"), CombatLinesArr) && CombatLinesArr)
+	{
+		for (const auto& Val : *CombatLinesArr)
+		{
+			FString Line;
+			if (Val->TryGetString(Line) && !Line.IsEmpty())
+			{
+				OnDMNarrationReceived.Broadcast(CleanDisplayMarkdown(Line));
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SysArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("systemMessages"), SysArr) && SysArr)
+	{
+		for (const auto& Val : *SysArr)
+		{
+			FString Line;
+			if (Val->TryGetString(Line) && !Line.IsEmpty())
+			{
+				OnDMNarrationReceived.Broadcast(CleanDisplayMarkdown(Line));
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* RollsArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("rolls"), RollsArr) && RollsArr && RollsArr->Num() > 0)
+	{
+		const TSharedPtr<FJsonObject> RollObj = (*RollsArr)[RollsArr->Num() - 1]->AsObject();
+		if (RollObj.IsValid())
+		{
+			FIWRollRecord Roll;
+			RollObj->TryGetStringField(TEXT("kind"), Roll.Kind);
+			RollObj->TryGetStringField(TEXT("label"), Roll.Label);
+			RollObj->TryGetStringField(TEXT("actorName"), Roll.ActorName);
+			RollObj->TryGetNumberField(TEXT("sides"), Roll.Sides);
+			RollObj->TryGetNumberField(TEXT("modifier"), Roll.Modifier);
+			RollObj->TryGetNumberField(TEXT("total"), Roll.Total);
+			double DcVal = 0.0;
+			if (RollObj->TryGetNumberField(TEXT("dc"), DcVal))
+			{
+				Roll.DC = static_cast<int32>(DcVal);
+				Roll.bHasDC = (Roll.DC > 0);
+			}
+			RollObj->TryGetBoolField(TEXT("success"), Roll.bSuccess);
+			RollObj->TryGetBoolField(TEXT("critical"), Roll.bCritical);
+			const TArray<TSharedPtr<FJsonValue>>* DiceArr = nullptr;
+			if (RollObj->TryGetArrayField(TEXT("dice"), DiceArr) && DiceArr && DiceArr->Num() > 0)
+			{
+				Roll.DieResult = static_cast<int32>((*DiceArr)[0]->AsNumber());
+			}
+			LastDiceRoll = Roll;
+			OnDiceRollReceived.Broadcast(LastDiceRoll);
+		}
+	}
+
+	FString CombatAlert;
+	if (RootObj->TryGetStringField(TEXT("combatAlert"), CombatAlert) && !CombatAlert.IsEmpty())
+	{
+		OnStatusMessage.Broadcast(CombatAlert);
+	}
+	else if (CurrentCombat.bActive)
+	{
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Combat Round %d — Click enemies to strike, abilities, or End Turn."), FMath::Max(1, CurrentCombat.Round)));
+	}
+	else
+	{
+		OnStatusMessage.Broadcast(TEXT("Explore freely — click ground to move, enemies to engage, or type an action."));
+	}
+
+	FString Narration;
+	if (RootObj->TryGetStringField(TEXT("narration"), Narration) && !Narration.IsEmpty())
+	{
+		LastNarration = CleanDisplayMarkdown(Narration);
+		OnDMNarrationReceived.Broadcast(LastNarration);
+		if (bSpeakNarration && bVoiceNarrationEnabled)
+		{
+			RequestNarrationAudio(Narration);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ChoicesArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("choices"), ChoicesArr) && ChoicesArr)
+	{
+		CurrentChoices.Empty();
+		for (const auto& Val : *ChoicesArr)
+		{
+			FString ChoiceStr;
+			if (Val->TryGetString(ChoiceStr) && !ChoiceStr.IsEmpty())
+			{
+				CurrentChoices.Add(ChoiceStr);
+			}
+		}
+		OnChoicesUpdated.Broadcast(CurrentChoices);
+	}
 }
 
 void UIWGameBridgeSubsystem::SendJsonPost(const FString& Endpoint, const FString& PayloadJson, bool bIsChatResponse)
@@ -486,12 +744,21 @@ void UIWGameBridgeSubsystem::SendJsonPost(const FString& Endpoint, const FString
 			}
 
 			const FString Body = Resp->GetContentAsString();
-			Self->ParseGameStateJson(Body);
-			Self->OnStatusMessage.Broadcast(TEXT("Live AI DM connected — click ground to move, enemies to attack, or type any action."));
-
 			TSharedPtr<FJsonObject> RootObj;
 			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Body);
 			if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+			{
+				if (RootObj->HasField(TEXT("combatLines")) || RootObj->HasField(TEXT("floatingTexts")) || RootObj->HasField(TEXT("ok")))
+				{
+					Self->ProcessUeEngineResponse(RootObj, true);
+					return;
+				}
+			}
+
+			Self->ParseGameStateJson(Body);
+			Self->OnStatusMessage.Broadcast(TEXT("Live AI DM connected — click ground to move, enemies to attack, or type any action."));
+
+			if (RootObj.IsValid())
 			{
 				FString Narration;
 				if (RootObj->TryGetStringField(TEXT("narration"), Narration) && !Narration.IsEmpty())
@@ -610,6 +877,9 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		return false;
 	}
 
+	const FString PrevSceneId = CurrentScene.Id;
+	const bool bPrevIsCamp = CurrentScene.bIsCamp;
+
 	const TSharedPtr<FJsonObject>* StatePtr = nullptr;
 	if (RootObj->TryGetObjectField(TEXT("state"), StatePtr) && StatePtr && StatePtr->IsValid())
 	{
@@ -618,7 +888,7 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		FJsonSerializer::Serialize((*StatePtr).ToSharedRef(), Writer);
 		LastRawGameStateJson = StateJson;
 	}
-	else
+	else if (RootObj->HasField(TEXT("scene")) && RootObj->HasField(TEXT("entities")))
 	{
 		LastRawGameStateJson = JsonString;
 	}
@@ -703,6 +973,7 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		(*CombatPtr)->TryGetNumberField(TEXT("turnIndex"), CurrentCombat.TurnIndex);
 		(*CombatPtr)->TryGetBoolField(TEXT("actionAvailable"), CurrentCombat.bActionAvailable);
 		(*CombatPtr)->TryGetBoolField(TEXT("bonusAvailable"), CurrentCombat.bBonusAvailable);
+		(*CombatPtr)->TryGetBoolField(TEXT("reactionAvailable"), CurrentCombat.bReactionAvailable);
 		(*CombatPtr)->TryGetNumberField(TEXT("movementLeft"), CurrentCombat.MovementLeft);
 		const TArray<TSharedPtr<FJsonValue>>* OrderArr = nullptr;
 		if ((*CombatPtr)->TryGetArrayField(TEXT("order"), OrderArr) && OrderArr)
@@ -714,6 +985,34 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 				{
 					CurrentCombat.Order.Add(Cid);
 				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* ResMapPtr = nullptr;
+		if ((*CombatPtr)->TryGetObjectField(TEXT("combatantResources"), ResMapPtr) && ResMapPtr && ResMapPtr->IsValid())
+		{
+			FString TargetHeroKey = SelectedHeroId;
+			if (CurrentCombat.Order.IsValidIndex(CurrentCombat.TurnIndex))
+			{
+				const FString ActiveTurnId = CurrentCombat.Order[CurrentCombat.TurnIndex];
+				if ((*ResMapPtr)->HasField(SelectedHeroId))
+				{
+					TargetHeroKey = SelectedHeroId;
+				}
+				else
+				{
+					TargetHeroKey = ActiveTurnId;
+				}
+			}
+			const TSharedPtr<FJsonObject>* HeroResPtr = nullptr;
+			if (!TargetHeroKey.IsEmpty() && (*ResMapPtr)->TryGetObjectField(TargetHeroKey, HeroResPtr) && HeroResPtr && HeroResPtr->IsValid())
+			{
+				bool bExtraAct = false;
+				(*HeroResPtr)->TryGetBoolField(TEXT("extraActionAvailable"), bExtraAct);
+				(*HeroResPtr)->TryGetBoolField(TEXT("actionAvailable"), CurrentCombat.bActionAvailable);
+				if (bExtraAct) CurrentCombat.bActionAvailable = true;
+				(*HeroResPtr)->TryGetBoolField(TEXT("bonusAvailable"), CurrentCombat.bBonusAvailable);
+				(*HeroResPtr)->TryGetBoolField(TEXT("reactionAvailable"), CurrentCombat.bReactionAvailable);
+				(*HeroResPtr)->TryGetNumberField(TEXT("movementLeft"), CurrentCombat.MovementLeft);
 			}
 		}
 	}
@@ -774,19 +1073,14 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 		}
 	}
 
-	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
-	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
-	{
-		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
-		EnsureSelectedHeroValid();
-		OnEntitiesUpdated.Broadcast(CurrentEntities);
-	}
-
 	const TSharedPtr<FJsonObject>* ScenePtr = nullptr;
 	if ((*ActiveStateObj)->TryGetObjectField(TEXT("scene"), ScenePtr) && ScenePtr && ScenePtr->IsValid())
 	{
 		ParseSceneObject(*ScenePtr, CurrentScene);
-		OnSceneBlueprintLoaded.Broadcast(CurrentScene);
+		if (PrevSceneId != CurrentScene.Id || bPrevIsCamp != CurrentScene.bIsCamp)
+		{
+			OnSceneBlueprintLoaded.Broadcast(CurrentScene);
+		}
 		UpdateMusicForCurrentScene(CurrentCombat.bActive);
 	}
 	else if (RootObj->HasField(TEXT("obstacles")) && RootObj->HasField(TEXT("width")))
@@ -798,6 +1092,14 @@ bool UIWGameBridgeSubsystem::ParseGameStateJson(const FString& JsonString)
 	else
 	{
 		UpdateMusicForCurrentScene(CurrentCombat.bActive);
+	}
+
+	const TSharedPtr<FJsonObject>* EntitiesPtr = nullptr;
+	if ((*ActiveStateObj)->TryGetObjectField(TEXT("entities"), EntitiesPtr) && EntitiesPtr && EntitiesPtr->IsValid())
+	{
+		ParseEntitiesObject(*EntitiesPtr, CurrentEntities);
+		EnsureSelectedHeroValid();
+		OnEntitiesUpdated.Broadcast(CurrentEntities);
 	}
 
 	FString PremiseFallback;
@@ -920,30 +1222,25 @@ bool UIWGameBridgeSubsystem::MoveSelectedHeroToCell(int32 CellX, int32 CellZ)
 		return false;
 	}
 
-	for (FIWEntity& Ent : CurrentEntities)
-	{
-		if (Ent.Id == SelectedHeroId)
-		{
-			Ent.X = CellX;
-			Ent.Z = CellZ;
-			PatchEntityCoordinatesInRawJson(Ent.Id, CellX, CellZ);
-			OnEntityMoved.Broadcast(Ent.Id, CellX, CellZ);
-			PlaySfx(TEXT("SFX_Footstep"), 0.55f);
-			OnStatusMessage.Broadcast(FString::Printf(TEXT("%s moved to tile (%d, %d)."), *Ent.Name, CellX, CellZ));
-			return true;
-		}
-	}
-	return false;
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetNumberField(TEXT("targetX"), CellX);
+	Extra->SetNumberField(TEXT("targetZ"), CellZ);
+	SendUeAction(TEXT("move"), Extra, false);
+	return true;
 }
 
 void UIWGameBridgeSubsystem::AttackEntity(const FIWEntity& Target)
 {
 	EnsureSelectedHeroValid();
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("attack"), Target.X, Target.Z);
-	PlaySfx(TEXT("SFX_SwordSwing"), 0.72f);
+	const FString AbilityToUse = ArmedAbilityId.IsEmpty() ? TEXT("basic_attack") : ArmedAbilityId;
+	ArmedAbilityId.Empty();
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("abilityId"), AbilityToUse);
+	Extra->SetStringField(TEXT("targetId"), Target.Id);
+	Extra->SetNumberField(TEXT("targetX"), Target.X);
+	Extra->SetNumberField(TEXT("targetZ"), Target.Z);
 	UpdateMusicForCurrentScene(true);
-	const FString HeroName = GetSelectedHeroName();
-	SendPlayerAction(FString::Printf(TEXT("%s attacks %s at (%d, %d) with full tactical force!"), *HeroName, *Target.Name, Target.X, Target.Z));
+	SendUeAction(TEXT("ability"), Extra, false);
 }
 
 void UIWGameBridgeSubsystem::TalkToEntity(const FIWEntity& Target)
@@ -957,11 +1254,12 @@ void UIWGameBridgeSubsystem::TalkToEntity(const FIWEntity& Target)
 void UIWGameBridgeSubsystem::InteractWithObject(const FIWInteractable& Target)
 {
 	EnsureSelectedHeroValid();
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Target.X, Target.Z);
-	PlaySfx(TEXT("SFX_UiClick"), 0.55f);
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("interactableId"), Target.Id);
 	const FString HeroName = GetSelectedHeroName();
 	const FString Label = Target.Name.IsEmpty() ? Target.Type : Target.Name;
-	SendPlayerAction(FString::Printf(TEXT("%s inspects and interacts with the %s at (%d, %d)."), *HeroName, *Label, Target.X, Target.Z));
+	const FString FallbackPrompt = FString::Printf(TEXT("%s inspects and interacts with the %s at (%d, %d)."), *HeroName, *Label, Target.X, Target.Z);
+	SendUeAction(TEXT("interact"), Extra, false, FallbackPrompt);
 }
 
 void UIWGameBridgeSubsystem::TravelThroughExit(const FIWExit& Exit)
@@ -989,21 +1287,18 @@ void UIWGameBridgeSubsystem::UseClassAbility(const FString& AbilityName)
 	EnsureSelectedHeroValid();
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
 	const FString Lower = AbilityName.ToLower();
-	const bool bIsHeal = Lower.Contains(TEXT("heal")) || Lower.Contains(TEXT("mend")) || Lower.Contains(TEXT("cure")) ||
+	const bool bIsHealOrBuff = Lower.Contains(TEXT("heal")) || Lower.Contains(TEXT("mend")) || Lower.Contains(TEXT("cure")) ||
 		Lower.Contains(TEXT("bless")) || Lower.Contains(TEXT("second_wind")) || Lower.Contains(TEXT("lay_on")) ||
-		Lower.Contains(TEXT("song")) || Lower.Contains(TEXT("ward"));
-	const bool bIsSpell = Lower.Contains(TEXT("bolt")) || Lower.Contains(TEXT("fire")) || Lower.Contains(TEXT("eldritch")) ||
-		Lower.Contains(TEXT("nova")) || Lower.Contains(TEXT("arc")) || Lower.Contains(TEXT("smite")) ||
-		Lower.Contains(TEXT("magic")) || Lower.Contains(TEXT("shadow")) || Lower.Contains(TEXT("hex")) ||
-		Lower.Contains(TEXT("frost")) || Lower.Contains(TEXT("spell")) || Lower.Contains(TEXT("aura"));
+		Lower.Contains(TEXT("song")) || Lower.Contains(TEXT("ward")) || Lower.Contains(TEXT("dash")) ||
+		Lower.Contains(TEXT("inspiration")) || Lower.Contains(TEXT("hide")) || Lower.Contains(TEXT("bulwark"));
 
 	const FIWEntity* BestEnemy = nullptr;
 	int32 BestDist = MAX_int32;
-	if (!bIsHeal)
+	if (!bIsHealOrBuff)
 	{
 		for (const FIWEntity& Ent : CurrentEntities)
 		{
-			if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
+			if ((Ent.Faction == TEXT("enemy") || Ent.bIsHostile) && Ent.Hp > 0)
 			{
 				const int32 Dist = Hero ? FMath::Max(FMath::Abs(Ent.X - Hero->X), FMath::Abs(Ent.Z - Hero->Z)) : 0;
 				if (Dist < BestDist)
@@ -1015,46 +1310,40 @@ void UIWGameBridgeSubsystem::UseClassAbility(const FString& AbilityName)
 		}
 	}
 
-	const int32 TargetX = BestEnemy ? BestEnemy->X : (Hero ? Hero->X : 0);
-	const int32 TargetZ = BestEnemy ? BestEnemy->Z : (Hero ? Hero->Z : 0);
-	const FString ActionType = (bIsHeal || bIsSpell) ? TEXT("cast") : TEXT("attack");
-
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, ActionType, TargetX, TargetZ);
-	if (bIsHeal)
+	if (!bIsHealOrBuff && !BestEnemy)
 	{
-		PlaySfx(TEXT("SFX_HealChime"), 0.76f);
-	}
-	else if (bIsSpell)
-	{
-		PlaySfx(TEXT("SFX_SpellCast"), 0.78f);
-	}
-	else
-	{
-		PlaySfx(TEXT("SFX_SwordSwing"), 0.78f);
+		ArmedAbilityId = AbilityName;
+		OnStatusMessage.Broadcast(FString::Printf(TEXT("Armed [%s] — click an enemy or tile to target."), *AbilityName));
+		return;
 	}
 
-	FString PrettyAbility = AbilityName;
-	PrettyAbility.ReplaceInline(TEXT("_"), TEXT(" "));
-	const FString HeroName = GetSelectedHeroName();
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("abilityId"), AbilityName);
 	if (BestEnemy)
 	{
+		Extra->SetStringField(TEXT("targetId"), BestEnemy->Id);
+		Extra->SetNumberField(TEXT("targetX"), BestEnemy->X);
+		Extra->SetNumberField(TEXT("targetZ"), BestEnemy->Z);
 		UpdateMusicForCurrentScene(true);
-		SendPlayerAction(FString::Printf(TEXT("%s unleashes [%s] targeting %s!"), *HeroName, *PrettyAbility, *BestEnemy->Name));
 	}
-	else
+	else if (Hero)
 	{
-		SendPlayerAction(FString::Printf(TEXT("%s activates their class ability [%s]!"), *HeroName, *PrettyAbility));
+		Extra->SetStringField(TEXT("targetId"), Hero->Id);
+		Extra->SetNumberField(TEXT("targetX"), Hero->X);
+		Extra->SetNumberField(TEXT("targetZ"), Hero->Z);
 	}
+	SendUeAction(TEXT("ability"), Extra, false);
 }
 
 void UIWGameBridgeSubsystem::AttackNearestEnemy()
 {
+	EnsureSelectedHeroValid();
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
 	const FIWEntity* BestEnemy = nullptr;
 	int32 BestDist = MAX_int32;
 	for (const FIWEntity& Ent : CurrentEntities)
 	{
-		if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
+		if ((Ent.Faction == TEXT("enemy") || Ent.bIsHostile) && Ent.Hp > 0)
 		{
 			const int32 Dist = Hero ? FMath::Max(FMath::Abs(Ent.X - Hero->X), FMath::Abs(Ent.Z - Hero->Z)) : 0;
 			if (Dist < BestDist)
@@ -1070,9 +1359,7 @@ void UIWGameBridgeSubsystem::AttackNearestEnemy()
 	}
 	else
 	{
-		EnsureSelectedHeroValid();
-		OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("attack"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
-		SendPlayerAction(FString::Printf(TEXT("%s readies a weapon and scans for threats."), *GetSelectedHeroName()));
+		OnStatusMessage.Broadcast(TEXT("No hostile enemies in sight to attack."));
 	}
 }
 
@@ -1080,9 +1367,28 @@ void UIWGameBridgeSubsystem::CastSignatureSpell()
 {
 	EnsureSelectedHeroValid();
 	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
+	if (Hero)
+	{
+		for (const FString& AbId : Hero->Abilities)
+		{
+			const FString L = AbId.ToLower();
+			if (L.Contains(TEXT("bolt")) || L.Contains(TEXT("blast")) || L.Contains(TEXT("fire")) ||
+				L.Contains(TEXT("smite")) || L.Contains(TEXT("mockery")) || L.Contains(TEXT("whispers")) ||
+				L.Contains(TEXT("frost")) || L.Contains(TEXT("lightning")) || L.Contains(TEXT("hex")) ||
+				L.Contains(TEXT("javelin")) || L.Contains(TEXT("bow")) || L.Contains(TEXT("second_wind")))
+			{
+				UseClassAbility(AbId);
+				return;
+			}
+		}
+		if (Hero->Abilities.Num() > 0)
+		{
+			UseClassAbility(Hero->Abilities[0]);
+			return;
+		}
+	}
 	PlaySfx(TEXT("SFX_SpellCast"), 0.76f);
-	SendPlayerAction(FString::Printf(TEXT("%s channels their signature spell or class technique toward the danger ahead!"), *GetSelectedHeroName()));
+	SendPlayerAction(FString::Printf(TEXT("%s channels their signature spell toward the danger ahead!"), *GetSelectedHeroName()));
 }
 
 void UIWGameBridgeSubsystem::InspectRoom()
@@ -1097,7 +1403,15 @@ void UIWGameBridgeSubsystem::ParleyNearest()
 {
 	for (const FIWEntity& Ent : CurrentEntities)
 	{
-		if ((Ent.Faction == TEXT("npc") || Ent.Faction == TEXT("enemy")) && Ent.Hp > 0)
+		if (Ent.Faction == TEXT("npc") && Ent.Hp > 0)
+		{
+			TalkToEntity(Ent);
+			return;
+		}
+	}
+	for (const FIWEntity& Ent : CurrentEntities)
+	{
+		if (Ent.Faction == TEXT("enemy") && Ent.Hp > 0)
 		{
 			TalkToEntity(Ent);
 			return;
@@ -1134,19 +1448,13 @@ void UIWGameBridgeSubsystem::InteractNearest()
 void UIWGameBridgeSubsystem::ShortRestParty()
 {
 	EnsureSelectedHeroValid();
-	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
-	PlaySfx(TEXT("SFX_RestCampfire"), 0.72f);
-	SendPlayerAction(TEXT("The party pauses to take a short rest, binding wounds and recovering strength."));
+	SendUeAction(TEXT("short_rest"), nullptr, false);
 }
 
 void UIWGameBridgeSubsystem::LongRestParty()
 {
 	EnsureSelectedHeroValid();
-	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
-	PlaySfx(TEXT("SFX_RestCampfire"), 0.78f);
-	SendPlayerAction(TEXT("The party makes camp for a full long rest, tending every wound and restoring all spells and stamina."));
+	SendUeAction(TEXT("long_rest"), nullptr, true);
 }
 
 void UIWGameBridgeSubsystem::TravelToWaypoint(const FString& Theme, const FString& Name, const FString& Description)
@@ -1172,50 +1480,63 @@ void UIWGameBridgeSubsystem::ArchitectCustomRealm(const FString& PromptText)
 void UIWGameBridgeSubsystem::GoToCampSanctuary(bool bFleeCombat)
 {
 	EnsureSelectedHeroValid();
-	PlaySfx(bFleeCombat ? TEXT("SFX_Footstep") : TEXT("SFX_RestCampfire"), 0.72f);
-	if (bFleeCombat)
+	if (bFleeCombat && CurrentCombat.bActive)
 	{
-		SendPlayerAction(TEXT("[Tactical Retreat] The party disengages cleanly from combat and retreats to the safety of the Camp Sanctuary!"));
+		TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+		Extra->SetStringField(TEXT("destination"), TEXT("camp"));
+		SendUeAction(TEXT("flee"), Extra, true);
+	}
+	else if (CurrentScene.bIsCamp)
+	{
+		LeaveCampSanctuary();
 	}
 	else
 	{
-		SendPlayerAction(TEXT("[Camp] The party withdraws to the Camp Sanctuary around the glowing hearthfire for rest and companion conversation."));
+		SendUeAction(TEXT("enter_camp"), nullptr, true);
 	}
+}
+
+void UIWGameBridgeSubsystem::LeaveCampSanctuary()
+{
+	EnsureSelectedHeroValid();
+	SendUeAction(TEXT("leave_camp"), nullptr, true);
 }
 
 void UIWGameBridgeSubsystem::RollSkillCheck(const FString& SkillName, const FString& ActionTemplate)
 {
 	EnsureSelectedHeroValid();
-	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("interact"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
-	PlaySfx(TEXT("SFX_DiceRoll"), 0.70f);
-	const FString Body = ActionTemplate.IsEmpty()
-		? FString::Printf(TEXT("[%s] %s attempts a %s check!"), *SkillName, *GetSelectedHeroName(), *SkillName)
-		: FString::Printf(TEXT("%s (%s)"), *ActionTemplate, *GetSelectedHeroName());
-	SendPlayerAction(Body);
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("skill"), SkillName);
+	Extra->SetStringField(TEXT("actionTemplate"), ActionTemplate);
+	SendUeAction(TEXT("skill_check"), Extra, true);
 }
 
 void UIWGameBridgeSubsystem::UseInventoryItem(const FString& ItemName)
 {
 	EnsureSelectedHeroValid();
-	const FIWEntity* Hero = FindEntityById(SelectedHeroId);
-	OnEntityActionTriggered.Broadcast(SelectedHeroId, TEXT("cast"), Hero ? Hero->X : 0, Hero ? Hero->Z : 0);
-	PlaySfx(TEXT("SFX_HealChime"), 0.72f);
-	SendPlayerAction(FString::Printf(TEXT("%s uses %s from the party satchel!"), *GetSelectedHeroName(), *ItemName));
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("itemName"), ItemName);
+	Extra->SetStringField(TEXT("targetId"), SelectedHeroId);
+	SendUeAction(TEXT("use_item"), Extra, false);
 }
 
 void UIWGameBridgeSubsystem::TriggerLevelUp(const FString& HeroId)
 {
-	const FIWEntity* Hero = FindEntityById(HeroId);
-	const FString HName = Hero ? Hero->Name : GetSelectedHeroName();
-	PlaySfx(TEXT("SFX_DiceSuccess"), 0.78f);
-	SendPlayerAction(FString::Printf(TEXT("[Level Up] %s embraces hard-won mastery and advances to the next level of power!"), *HName));
+	TSharedRef<FJsonObject> Extra = MakeShared<FJsonObject>();
+	Extra->SetStringField(TEXT("actorId"), HeroId.IsEmpty() ? SelectedHeroId : HeroId);
+	SendUeAction(TEXT("level_up"), Extra, false);
 }
 
 void UIWGameBridgeSubsystem::EndCombatTurn()
 {
 	EnsureSelectedHeroValid();
-	SendPlayerAction(FString::Printf(TEXT("%s finishes their combat turn cleanly and yields initiative to the next combatant."), *GetSelectedHeroName()));
+	SendUeAction(TEXT("end_turn"), nullptr, false);
+}
+
+void UIWGameBridgeSubsystem::ToggleTurnBasedMode()
+{
+	EnsureSelectedHeroValid();
+	SendUeAction(TEXT("toggle_turn_based"), nullptr, false);
 }
 
 bool UIWGameBridgeSubsystem::SaveCampaignSlot(int32 SlotIndex)
@@ -1903,6 +2224,7 @@ void UIWGameBridgeSubsystem::ParseSceneObject(const TSharedPtr<FJsonObject>& Sce
 	SceneObj->TryGetNumberField(TEXT("width"), OutScene.Width);
 	SceneObj->TryGetNumberField(TEXT("depth"), OutScene.Depth);
 	SceneObj->TryGetStringField(TEXT("floorColor"), OutScene.FloorColor);
+	SceneObj->TryGetBoolField(TEXT("isCamp"), OutScene.bIsCamp);
 
 	const TSharedPtr<FJsonObject>* AmbientPtr = nullptr;
 	if (SceneObj->TryGetObjectField(TEXT("ambient"), AmbientPtr) && AmbientPtr && AmbientPtr->IsValid())
@@ -2068,10 +2390,34 @@ void UIWGameBridgeSubsystem::ParseEntitiesObject(const TSharedPtr<FJsonObject>& 
 		Obj->TryGetNumberField(TEXT("z"), Ent.Z);
 		Obj->TryGetNumberField(TEXT("hp"), Ent.Hp);
 		Obj->TryGetNumberField(TEXT("maxHp"), Ent.MaxHp);
+		Obj->TryGetNumberField(TEXT("tempHp"), Ent.TempHp);
 		Obj->TryGetNumberField(TEXT("defense"), Ent.Defense);
 		Obj->TryGetNumberField(TEXT("speed"), Ent.Speed);
 		Obj->TryGetNumberField(TEXT("level"), Ent.Level);
 		Obj->TryGetNumberField(TEXT("xp"), Ent.Xp);
+		FString Disp;
+		if (Obj->TryGetStringField(TEXT("disposition"), Disp))
+		{
+			Ent.bIsHostile = (Disp.ToLower() == TEXT("hostile"));
+		}
+		const TSharedPtr<FJsonObject>* DsPtr = nullptr;
+		if (Obj->TryGetObjectField(TEXT("deathSaves"), DsPtr) && DsPtr && DsPtr->IsValid())
+		{
+			(*DsPtr)->TryGetNumberField(TEXT("successes"), Ent.DeathSaveSuccesses);
+			(*DsPtr)->TryGetNumberField(TEXT("failures"), Ent.DeathSaveFailures);
+			(*DsPtr)->TryGetBoolField(TEXT("stabilized"), Ent.bIsStabilized);
+			(*DsPtr)->TryGetBoolField(TEXT("dead"), Ent.bIsDead);
+		}
+		const TSharedPtr<FJsonObject>* UsesPtr = nullptr;
+		if (Obj->TryGetObjectField(TEXT("abilityUses"), UsesPtr) && UsesPtr && UsesPtr->IsValid())
+		{
+			for (const auto& UP : (*UsesPtr)->Values)
+			{
+				FString AbilKey;
+				AbilKey = UP.Key;
+				Ent.AbilityUses.Add(AbilKey, static_cast<int32>(UP.Value->AsNumber()));
+			}
+		}
 		const TSharedPtr<FJsonObject>* AttrPtr = nullptr;
 		if (Obj->TryGetObjectField(TEXT("attributes"), AttrPtr) && AttrPtr && AttrPtr->IsValid())
 		{

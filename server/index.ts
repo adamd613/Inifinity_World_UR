@@ -12,6 +12,7 @@ import { synthesizeFreeNarration, getTtsEngineInfo } from './tts.js'
 import { createPartyMember } from '../shared/rules.js'
 import { generateScene, defaultSpec, sanitizeSpec, detectThemeFromPrompt, isPeacefulTheme, resolveValidTheme, THEMES } from '../shared/sceneBuilder.js'
 import { enterScene, createStarterGameState, generateThematicTitle } from '../shared/state.js'
+import { applyDMResponseToState, executeUEAction, runUeTacticalQuery } from './ueEngine.js'
 import {
   ANTI_CLICHE_PROMPT_DIRECTIVES,
   getCreativeInspirationSpark,
@@ -398,6 +399,71 @@ app.post(['/api/chat', '/chat'], async (req, res) => {
   } catch (err: any) {
     console.error('[API /api/chat Error]:', err)
     res.status(500).json({ error: err.message })
+  }
+})
+
+// Authoritative UE5 RPG Engine: deterministic combat, movement, rests, camp, abilities, items & skill checks
+app.post(['/api/ue/action', '/ue/action'], (req, res) => {
+  try {
+    const rawBody = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {}
+    const result = executeUEAction(rawBody)
+    res.json(result)
+  } catch (err: any) {
+    console.error('[API /api/ue/action Error]:', err)
+    res.status(500).json({ ok: false, error: err?.message || 'UE Engine action failed' })
+  }
+})
+
+// Authoritative UE5 AI DM Chat: runs askDM AND applies all returned effects[]/rolls/XP to GameState
+app.post(['/api/ue/chat', '/ue/chat'], async (req, res) => {
+  try {
+    const rawBody = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {}
+    const dmReq = rawBody as DMRequest
+    if (!dmReq.state || !dmReq.state.scene) {
+      dmReq.state = createStarterGameState()
+    }
+    const actorId = (rawBody.actorId || rawBody.activeEntityId || dmReq.state?.leaderId || '') as string
+    dmReq.actorId = actorId
+    if (!dmReq.kind) dmReq.kind = 'action'
+
+    const userGeminiKey = (req.headers['x-gemini-api-key'] as string) || (dmReq as any).geminiApiKey || process.env.GEMINI_API_KEY
+    const userOpenAIKey = (req.headers['x-openai-api-key'] as string) || (dmReq as any).openaiApiKey || process.env.OPENAI_API_KEY
+    const userProvider = ((req.headers['x-ai-provider'] as string) || dmReq.provider) as any
+    const geminiModel = (req.headers['x-gemini-model'] as string) || (dmReq as any).geminiModel
+    const openaiModel = (req.headers['x-openai-model'] as string) || (dmReq as any).openaiModel
+    const maxTokens = req.headers['x-max-tokens'] ? parseInt(req.headers['x-max-tokens'] as string, 10) : undefined
+    const temperature = req.headers['x-temperature'] ? parseFloat(req.headers['x-temperature'] as string) : undefined
+
+    const dmResp = await askDM(dmReq, {
+      geminiKey: userGeminiKey,
+      openaiKey: userOpenAIKey,
+      provider: userProvider,
+      geminiModel,
+      openaiModel,
+      maxTokens,
+      temperature,
+    })
+
+    const applied = applyDMResponseToState(dmReq.state, dmResp, {
+      kind: dmReq.kind,
+      message: dmReq.message,
+      actorId,
+    })
+    res.json(applied)
+  } catch (err: any) {
+    console.error('[API /api/ue/chat Error]:', err)
+    res.status(500).json({ ok: false, error: err?.message || 'UE Engine AI DM chat failed' })
+  }
+})
+
+// Authoritative UE5 Tactical Grid Query: reachable tiles, A* path & distance
+app.post(['/api/ue/tactical-query', '/ue/tactical-query'], (req, res) => {
+  try {
+    const rawBody = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {}
+    res.json(runUeTacticalQuery(rawBody))
+  } catch (err: any) {
+    console.error('[API /api/ue/tactical-query Error]:', err)
+    res.status(500).json({ ok: false, error: err?.message || 'Tactical query failed' })
   }
 })
 

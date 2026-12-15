@@ -138,6 +138,7 @@ void AIWSceneBuilderActor::BeginPlay()
 			Bridge->OnEntityMoved.AddDynamic(this, &AIWSceneBuilderActor::HandleEntityMoved);
 			Bridge->OnSelectedHeroChanged.AddDynamic(this, &AIWSceneBuilderActor::HandleSelectedHeroChanged);
 			Bridge->OnEntityActionTriggered.AddDynamic(this, &AIWSceneBuilderActor::HandleEntityActionTriggered);
+			Bridge->OnFloatingTextRequested.AddDynamic(this, &AIWSceneBuilderActor::HandleFloatingTextRequested);
 			ActiveSelectedHeroId = Bridge->SelectedHeroId;
 
 			if (!Bridge->CurrentScene.Id.IsEmpty())
@@ -505,7 +506,15 @@ void AIWSceneBuilderActor::HandleEntityActionTriggered(const FString& EntityId, 
 	}
 
 	FString MappedAction = ActionType.ToLower();
-	if (MappedAction == TEXT("attack"))
+	if (MappedAction == TEXT("death"))
+	{
+		MappedAction = TEXT("downed");
+	}
+	else if (MappedAction == TEXT("heal"))
+	{
+		MappedAction = TEXT("cast");
+	}
+	else if (MappedAction == TEXT("attack"))
 	{
 		for (const FIWEntity& Ent : CachedEntities)
 		{
@@ -527,6 +536,15 @@ void AIWSceneBuilderActor::HandleEntityActionTriggered(const FString& EntityId, 
 	State->ActionType = ActionType;
 	State->ActionDuration = (ActionType == TEXT("attack")) ? 0.48f : 0.60f;
 	State->ActionTimeRemaining = State->ActionDuration;
+}
+
+void AIWSceneBuilderActor::HandleFloatingTextRequested(int32 CellX, int32 CellZ, const FString& Text, const FString& ColorHex)
+{
+	const int32 Elev = GetElevationAt(CachedBlueprint, CellX, CellZ);
+	const float StaggerZ = 205.0f + static_cast<float>(FloatingTexts.Num() % 4) * 26.0f;
+	const FVector WorldPos = CellToWorld(static_cast<float>(CellX), static_cast<float>(CellZ), static_cast<float>(Elev)) + FVector(0.0f, 0.0f, StaggerZ);
+	const FColor Color = ParseHexColor(ColorHex, FLinearColor(0.98f, 0.88f, 0.45f, 1.0f)).ToFColor(true);
+	SpawnFloatingCombatText(WorldPos, Text, Color);
 }
 
 void AIWSceneBuilderActor::HideStaticShowcaseActors()
@@ -1936,46 +1954,35 @@ void AIWSceneBuilderActor::SyncEntitiesInPlace(const TArray<FIWEntity>& Entities
 		{
 			if (State->LabelComp.IsValid())
 			{
-				State->LabelComp->SetText(FText::FromString(FString::Printf(TEXT("%s\n[%d/%d]"), *NewEnt.Name, FMath::Max(0, NewEnt.Hp), NewEnt.MaxHp)));
+				const FString Tag = NewEnt.Hp <= 0
+					? FString::Printf(TEXT("%s\n[%s]"), *NewEnt.Name, (NewEnt.Faction == TEXT("party") ? TEXT("DOWNED") : TEXT("SLAIN")))
+					: FString::Printf(TEXT("%s\n[%d/%d]"), *NewEnt.Name, FMath::Max(0, NewEnt.Hp), NewEnt.MaxHp);
+				State->LabelComp->SetText(FText::FromString(Tag));
 				if (NewEnt.Hp <= 0)
 				{
-					State->LabelComp->SetVisibility(false);
+					State->LabelComp->SetTextRenderColor(FColor(145, 145, 155));
 				}
 			}
 			if (PrevEnt && NewEnt.Hp != PrevEnt->Hp)
 			{
-				if (USceneComponent** RootPtr = EntityRoots.Find(NewEnt.Id))
+				if (NewEnt.Hp < PrevEnt->Hp)
 				{
-					if (IsValid(*RootPtr))
+					if (Bridge && !bPlayedHitSfx)
 					{
-						const FVector SpawnLoc = (*RootPtr)->GetRelativeLocation() + FVector(0.0f, 0.0f, 210.0f);
-						if (NewEnt.Hp < PrevEnt->Hp)
-						{
-							const int32 Delta = PrevEnt->Hp - NewEnt.Hp;
-							const FString Txt = (NewEnt.Hp <= 0)
-								? FString::Printf(TEXT("-%d FALLEN!"), Delta)
-								: FString::Printf(TEXT("-%d"), Delta);
-							SpawnFloatingCombatText(SpawnLoc, Txt, FColor(248, 72, 68));
-							if (Bridge && !bPlayedHitSfx)
-							{
-								Bridge->PlaySfx(TEXT("SFX_HitImpact"), 0.78f);
-								bPlayedHitSfx = true;
-							}
-							if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
-							{
-								State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
-							}
-						}
-						else if (NewEnt.Hp > PrevEnt->Hp)
-						{
-							const int32 HealDelta = NewEnt.Hp - PrevEnt->Hp;
-							SpawnFloatingCombatText(SpawnLoc, FString::Printf(TEXT("+%d"), HealDelta), FColor(92, 238, 138));
-							if (Bridge && !bPlayedHealSfx)
-							{
-								Bridge->PlaySfx(TEXT("SFX_HealChime"), 0.72f);
-								bPlayedHealSfx = true;
-							}
-						}
+						Bridge->PlaySfx(TEXT("SFX_HitImpact"), 0.78f);
+						bPlayedHitSfx = true;
+					}
+					if (State->bHasSkeletalAnim && State->AnimInstance.IsValid())
+					{
+						State->AnimInstance->TriggerAction(NewEnt.Hp <= 0 ? TEXT("downed") : TEXT("hit"));
+					}
+				}
+				else if (NewEnt.Hp > PrevEnt->Hp)
+				{
+					if (Bridge && !bPlayedHealSfx)
+					{
+						Bridge->PlaySfx(TEXT("SFX_HealChime"), 0.72f);
+						bPlayedHealSfx = true;
 					}
 				}
 			}
@@ -2159,6 +2166,10 @@ void AIWSceneBuilderActor::SpawnActionVfx(const FString& EntityId, const FString
 	else if (Lower.Contains(TEXT("attack")) || Lower.Contains(TEXT("bow")))
 	{
 		SpawnImpactBurstAt(TargetLoc, FLinearColor(1.0f, 0.42f, 0.16f, 1.0f), 0.30f);
+	}
+	else if (Lower.Contains(TEXT("heal")))
+	{
+		SpawnImpactBurstAt(TargetLoc, FLinearColor(0.24f, 0.94f, 0.56f, 1.0f), 0.42f);
 	}
 }
 

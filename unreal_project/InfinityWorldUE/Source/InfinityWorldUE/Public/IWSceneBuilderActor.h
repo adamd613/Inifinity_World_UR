@@ -220,6 +220,9 @@ private:
 	UFUNCTION()
 	void HandleEntityActionTriggered(const FString& EntityId, const FString& ActionType, int32 TargetX, int32 TargetZ);
 
+	UFUNCTION()
+	void HandleFloatingTextRequested(int32 CellX, int32 CellZ, const FString& Text, const FString& ColorHex);
+
 	void HideStaticShowcaseActors();
 	void RecenterCameraOnScene(const FIWSceneBlueprint& Blueprint);
 	int32 GetElevationAt(const FIWSceneBlueprint& Blueprint, int32 X, int32 Z) const;

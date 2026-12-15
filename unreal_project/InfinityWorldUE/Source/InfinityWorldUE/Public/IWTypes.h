@@ -234,6 +234,27 @@ struct INFINITYWORLDUE_API FIWEntity
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
 	bool bIsNpc = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 TempHp = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsHostile = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 DeathSaveSuccesses = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	int32 DeathSaveFailures = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsDead = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	bool bIsStabilized = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Entity")
+	TMap<FString, int32> AbilityUses;
 };
 
 USTRUCT(BlueprintType)
@@ -324,6 +345,9 @@ struct INFINITYWORLDUE_API FIWSceneBlueprint
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
 	TArray<FIWSurfaceTile> Surfaces;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Scene")
+	bool bIsCamp = false;
 };
 
 USTRUCT(BlueprintType)
@@ -485,7 +509,46 @@ struct INFINITYWORLDUE_API FIWCombatState
 	bool bBonusAvailable = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
+	bool bReactionAvailable = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|Combat")
 	int32 MovementLeft = 0;
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWFloatingTextEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	int32 X = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	int32 Z = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	FString Text;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	FString ColorHex = TEXT("#ffffff");
+};
+
+USTRUCT(BlueprintType)
+struct INFINITYWORLDUE_API FIWActionAnimEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	FString EntityId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	FString ActionType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	int32 TargetX = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "InfinityWorld|VFX")
+	int32 TargetZ = 0;
 };
 
 USTRUCT(BlueprintType)

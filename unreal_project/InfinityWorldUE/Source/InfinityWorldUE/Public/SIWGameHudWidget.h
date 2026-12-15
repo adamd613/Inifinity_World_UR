@@ -221,6 +221,8 @@ private:
 	TSharedPtr<STextBlock> PartyResourceHeaderText;
 	TSharedPtr<SButton> TopCampBtn;
 	TSharedPtr<STextBlock> TopCampBtnText;
+	TSharedPtr<SButton> TurnBasedToggleBtn;
+	TSharedPtr<STextBlock> TurnBasedToggleText;
 	TSharedPtr<STextBlock> ActionEconomyBarText;
 	TSharedPtr<SWidget> FleeCombatBtn;
 	TSharedPtr<SImage> ActiveHeroPortraitImage;
@@ -310,6 +312,7 @@ private:
 	FReply OnSaveSlotClicked(int32 SlotIndex);
 	FReply OnLoadSlotClicked(int32 SlotIndex);
 	FReply OnEndTurnClicked();
+	FReply OnToggleTurnBasedClicked();
 
 	// Forge Adventure Handlers
 	FReply OnOpenForgeClicked();

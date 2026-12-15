@@ -21,6 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnEntityActionTriggered, const 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FIWOnHealthChecked, bool, bOk, const FString&, RawResponse);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FIWOnDiceRollReceived, const FIWRollRecord&, Roll);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FIWOnPremiseGenerated, const FString&, Title, const FString&, Text, const FString&, Theme);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FIWOnFloatingTextRequested, int32, CellX, int32, CellZ, const FString&, Text, const FString&, ColorHex);
 
 /**
  * Cross-platform (Windows & Mac) HTTP/JSON + Audio bridge connecting the
@@ -130,6 +131,12 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|Bridge")
 	FIWOnPremiseGenerated OnPremiseGenerated;
 
+	UPROPERTY(BlueprintAssignable, Category = "InfinityWorld|VFX")
+	FIWOnFloatingTextRequested OnFloatingTextRequested;
+
+	UPROPERTY(BlueprintReadWrite, Category = "InfinityWorld|Gameplay")
+	FString ArmedAbilityId;
+
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Bridge")
 	void CheckHealth();
 
@@ -236,6 +243,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
 	void EndCombatTurn();
 
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void ToggleTurnBasedMode();
+
+	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Gameplay")
+	void LeaveCampSanctuary();
+
+	UFUNCTION(BlueprintPure, Category = "InfinityWorld|Gameplay")
+	bool IsCombatActive() const { return CurrentCombat.bActive; }
+
 	UFUNCTION(BlueprintCallable, Category = "InfinityWorld|Saves")
 	bool SaveCampaignSlot(int32 SlotIndex);
 
@@ -316,6 +332,8 @@ private:
 	bool IsCellWalkable(int32 CellX, int32 CellZ) const;
 	void PatchEntityCoordinatesInRawJson(const FString& EntityId, int32 CellX, int32 CellZ);
 	void SendJsonPost(const FString& Endpoint, const FString& PayloadJson, bool bIsChatResponse);
+	void SendUeAction(const FString& ActionName, TSharedPtr<class FJsonObject> ExtraParams = nullptr, bool bSpeakNarration = false, const FString& PendingChatFollowUpPrompt = TEXT(""));
+	void ProcessUeEngineResponse(const TSharedPtr<class FJsonObject>& RootObj, bool bSpeakNarration);
 	void ParseSceneObject(const TSharedPtr<class FJsonObject>& SceneObj, FIWSceneBlueprint& OutScene) const;
 	void ParseEntitiesObject(const TSharedPtr<class FJsonObject>& EntitiesObj, TArray<FIWEntity>& OutEntities) const;
 	static FString SanitizeForSpeech(const FString& RawText);
