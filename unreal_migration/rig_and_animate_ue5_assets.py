@@ -24,6 +24,7 @@ import sys
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 try:
+    import bmesh  # type: ignore  # noqa: F401
     import bpy  # type: ignore  # noqa: F401
     from mathutils import Euler, Matrix, Quaternion, Vector  # type: ignore
 except ImportError:
@@ -199,8 +200,8 @@ def build_humanoid_bones(pts: List[Vector], h: float) -> Tuple[List[BoneDef], Di
     # Leg X separation from knee/calf slice
     l_leg_pts = [p for p in pts if 0.03 * h < p.x < 0.22 * h and 0.08 * h <= p.z <= 0.40 * h and abs(p.y) < 0.22 * h]
     r_leg_pts = [p for p in pts if -0.22 * h < p.x < -0.03 * h and 0.08 * h <= p.z <= 0.40 * h and abs(p.y) < 0.22 * h]
-    hip_lx = clamp(median_or([p.x for p in l_leg_pts], 0.085 * h), 0.06 * h, 0.12 * h)
-    hip_rx = clamp(median_or([p.x for p in r_leg_pts], -0.085 * h), -0.12 * h, -0.06 * h)
+    hip_lx = clamp(median_or([p.x for p in l_leg_pts], 0.085 * h), 0.06 * h, 0.11 * h)
+    hip_rx = clamp(median_or([p.x for p in r_leg_pts], -0.085 * h), -0.11 * h, -0.06 * h)
     leg_ly = clamp(median_or([p.y for p in l_leg_pts], 0.0), -0.08 * h, 0.08 * h)
     leg_ry = clamp(median_or([p.y for p in r_leg_pts], 0.0), -0.08 * h, 0.08 * h)
 
@@ -409,80 +410,6 @@ def assign_anatomical_skin_weights(
     verts = mesh_obj.data.vertices
     sigma = max(0.05, 0.115 * h)
 
-    # Detect rigid protruding weapon/shield/staff connected components on humanoids
-    rigid_owner: Dict[int, str] = {}
-    if archetype == "humanoid" and "Hand_R" in hand_bones and "Hand_L" in hand_bones:
-        from collections import deque
-
-        adj: List[List[int]] = [[] for _ in range(len(verts))]
-        for e in mesh_obj.data.edges:
-            v0, v1 = e.vertices[0], e.vertices[1]
-            adj[v0].append(v1)
-            adj[v1].append(v0)
-
-        leg_segs = [bone_map[b] for b in ("Thigh_L", "Shin_L", "Foot_L", "Toe_L", "Thigh_R", "Shin_R", "Foot_R", "Toe_R") if b in bone_map]
-        upper_arm_segs = [bone_map[b] for b in ("UpperArm_L", "UpperArm_R") if b in bone_map]
-        forearm_segs = [bone_map[b] for b in ("Forearm_L", "Forearm_R") if b in bone_map]
-
-        def min_seg_dist(pt: Vector, segs: Sequence[Tuple[Vector, Vector]]) -> float:
-            return min((point_to_segment_dist(pt, a, b)[0] for a, b in segs), default=999.0)
-
-        def in_forearm_tube(pt: Vector) -> bool:
-            for a, b in forearm_segs:
-                d, t = point_to_segment_dist(pt, a, b)
-                if t < 0.72 and d < 0.065 * h:
-                    return True
-            return False
-
-        def is_envelope_equip(pt: Vector) -> bool:
-            # Never lock trailing back cloaks/capes (+Y) onto a single hand
-            if pt.y > 0.16 * h:
-                return False
-            # Exclude torso/head core cylinder
-            if pt.z <= 1.01 * h and math.hypot(pt.x, pt.y - chest_y) <= 0.18 * h:
-                return False
-            if min_seg_dist(pt, leg_segs) <= 0.095 * h:
-                return False
-            if min_seg_dist(pt, upper_arm_segs) <= 0.068 * h:
-                return False
-            if in_forearm_tube(pt):
-                return False
-            return True
-
-        def is_seed_equip(pt: Vector) -> bool:
-            if not is_envelope_equip(pt):
-                return False
-            if pt.z <= 1.01 * h and math.hypot(pt.x, pt.y - chest_y) <= 0.215 * h:
-                return False
-            return (
-                abs(pt.x) > 0.26 * h
-                or pt.y < -0.19 * h
-                or pt.z > 1.01 * h
-                or (pt.z < pelvis_z and (abs(pt.x) > 0.21 * h or pt.y < -0.16 * h))
-            )
-
-        visited = set()
-        for v in verts:
-            if v.index in visited or not is_seed_equip(v.co):
-                continue
-            comp: List[int] = []
-            q = deque([v.index])
-            visited.add(v.index)
-            while q:
-                cur = q.popleft()
-                comp.append(cur)
-                for nb in adj[cur]:
-                    if nb not in visited and is_envelope_equip(verts[nb].co):
-                        visited.add(nb)
-                        q.append(nb)
-            if not comp:
-                continue
-            min_l = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_L"])[0] for vi in comp)
-            min_r = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_R"])[0] for vi in comp)
-            owner = "Hand_L" if min_l < min_r else "Hand_R"
-            for vi in comp:
-                rigid_owner[vi] = owner
-
     for v in verts:
         p = v.co
         # Filter candidate deform bones anatomically to prevent cross-limb tearing
@@ -503,9 +430,17 @@ def assign_anatomical_skin_weights(
                         continue
                     if is_right_arm and not near_hand_r:
                         continue
-                    if p.x > 0.02 * h and is_right_leg:
+                    # Trailing back cape/robe hems (y > 0.16*h) hang from Hips/Thighs, not swinging shins/feet/toes
+                    if p.y > 0.16 * h and bname.startswith(("Shin_", "Foot_", "Toe_")):
                         continue
-                    if p.x < -0.02 * h and is_left_leg:
+                    # Feet and toes stay strictly below knee/ankle height so robes never pick up Toe_L/R
+                    if p.z > 0.14 * h and bname.startswith("Toe_"):
+                        continue
+                    if p.z > 0.22 * h and bname.startswith("Foot_"):
+                        continue
+                    if p.x > 0.05 * h and is_right_leg:
+                        continue
+                    if p.x < -0.05 * h and is_left_leg:
                         continue
                 elif p.z > pelvis_z + 0.08 * h:
                     if is_leg:
@@ -543,41 +478,179 @@ def assign_anatomical_skin_weights(
                 if norm_w > 0.01:
                     mesh_obj.vertex_groups[bname].add([v.index], norm_w, "REPLACE")
 
-    # Multi-pass smooth blending + strict normalization across body vertices
+    # Strong multi-pass smooth blending + strict normalization across welded body geometry
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
     try:
-        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.28, repeat=2, expand=0.0)
+        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.45, repeat=6, expand=0.0)
         bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
     except Exception:
         pass
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # Lock rigid protruding weapon/shield vertices 100% onto their owning hand so blades stay arrow-straight
-    if rigid_owner:
-        all_vgs = list(mesh_obj.vertex_groups)
-        hand_indices = {"Hand_L": [], "Hand_R": []}
-        for vi, owner in rigid_owner.items():
-            for vg in all_vgs:
-                if vg.name != owner:
-                    try:
-                        vg.remove([vi])
-                    except RuntimeError:
-                        pass
-            hand_indices[owner].append(vi)
-        for owner, vis in hand_indices.items():
-            if vis:
-                mesh_obj.vertex_groups[owner].add(vis, 1.0, "REPLACE")
-        meta["rigid_equip_verts"] = float(len(rigid_owner))
+    # Detect rigid protruding weapon/shield/staff components and feather their wrist transitions
+    if archetype == "humanoid" and "Hand_R" in hand_bones and "Hand_L" in hand_bones:
+        from collections import deque
 
-    # Verify 100% vertex coverage
-    unweighted = sum(1 for v in verts if not v.groups or sum(g.weight for g in v.groups) < 0.5)
-    if unweighted > 0:
-        fallback_bone = deform_bones[0][0]
-        vg = mesh_obj.vertex_groups[fallback_bone]
+        vg_idx_to_name = {g.index: g.name for g in mesh_obj.vertex_groups}
+        body_weights: List[Dict[str, float]] = []
+        body_dom: List[str] = []
         for v in verts:
-            if not v.groups or sum(g.weight for g in v.groups) < 0.5:
-                vg.add([v.index], 1.0, "REPLACE")
+            wmap = {vg_idx_to_name[g.group]: g.weight for g in v.groups if g.group in vg_idx_to_name and g.weight > 1e-5}
+            body_weights.append(wmap)
+            body_dom.append(max(wmap.items(), key=lambda kv: kv[1])[0] if wmap else "Hips")
+
+        adj: List[List[int]] = [[] for _ in range(len(verts))]
+        for e in mesh_obj.data.edges:
+            v0, v1 = e.vertices[0], e.vertices[1]
+            adj[v0].append(v1)
+            adj[v1].append(v0)
+
+        leg_segs = [bone_map[b] for b in ("Thigh_L", "Shin_L", "Foot_L", "Toe_L", "Thigh_R", "Shin_R", "Foot_R", "Toe_R") if b in bone_map]
+        upper_arm_segs = [bone_map[b] for b in ("UpperArm_L", "UpperArm_R") if b in bone_map]
+        forearm_segs = [bone_map[b] for b in ("Forearm_L", "Forearm_R") if b in bone_map]
+        forbidden_bones = {
+            "Thigh_L", "Shin_L", "Foot_L", "Toe_L",
+            "Thigh_R", "Shin_R", "Foot_R", "Toe_R",
+            "Hips", "Spine", "Spine_Upper", "Neck", "Head",
+            "UpperArm_L", "UpperArm_R",
+        }
+
+        def min_seg_dist(pt: Vector, segs: Sequence[Tuple[Vector, Vector]]) -> float:
+            return min((point_to_segment_dist(pt, a, b)[0] for a, b in segs), default=999.0)
+
+        def in_forearm_tube(pt: Vector) -> bool:
+            for a, b in forearm_segs:
+                d, t = point_to_segment_dist(pt, a, b)
+                if t < 0.72 and d < 0.065 * h:
+                    return True
+            return False
+
+        def is_far_protrusion(pt: Vector) -> bool:
+            return abs(pt.x) > 0.32 * h or pt.y < -0.24 * h or pt.z > 1.01 * h
+
+        def is_envelope_equip(vi: int, pt: Vector) -> bool:
+            if pt.y > 0.14 * h:
+                return False
+            if pt.z <= 1.01 * h and math.hypot(pt.x, pt.y - chest_y) <= 0.19 * h:
+                return False
+            if min_seg_dist(pt, leg_segs) <= 0.13 * h:
+                return False
+            if min_seg_dist(pt, upper_arm_segs) <= 0.08 * h:
+                return False
+            if in_forearm_tube(pt):
+                return False
+            if body_dom[vi] in ("Head", "Neck", "Spine_Upper", "Spine", "Hips") and not is_far_protrusion(pt):
+                return False
+            return True
+
+        def is_seed_equip(vi: int, pt: Vector) -> bool:
+            if not is_envelope_equip(vi, pt):
+                return False
+            return abs(pt.x) > 0.30 * h or pt.y < -0.22 * h or pt.z > 1.01 * h
+
+        rigid_owner: Dict[int, str] = {}
+        visited = set()
+        for v in verts:
+            if v.index in visited or not is_seed_equip(v.index, v.co):
+                continue
+            comp_set = set()
+            q = deque([v.index])
+            visited.add(v.index)
+            while q:
+                cur = q.popleft()
+                comp_set.add(cur)
+                for nb in adj[cur]:
+                    if nb not in visited and is_envelope_equip(nb, verts[nb].co):
+                        visited.add(nb)
+                        q.append(nb)
+
+            # 5-ring erosion from any adjacent leg/torso/upper-arm boundary vertex so locking never tears against body limbs
+            erode_dist: Dict[int, int] = {}
+            eq = deque()
+            for vi in comp_set:
+                if any(nb not in comp_set and body_dom[nb] in forbidden_bones for nb in adj[vi]):
+                    erode_dist[vi] = 1
+                    eq.append(vi)
+            while eq:
+                cur = eq.popleft()
+                if erode_dist[cur] >= 5:
+                    continue
+                for nb in adj[cur]:
+                    if nb in comp_set and nb not in erode_dist:
+                        erode_dist[nb] = erode_dist[cur] + 1
+                        eq.append(nb)
+
+            eroded = [vi for vi in comp_set if vi not in erode_dist]
+            if not eroded:
+                continue
+            min_l = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_L"])[0] for vi in eroded)
+            min_r = min(point_to_segment_dist(verts[vi].co, *hand_bones["Hand_R"])[0] for vi in eroded)
+            owner = "Hand_L" if min_l < min_r else "Hand_R"
+            for vi in eroded:
+                rigid_owner[vi] = owner
+
+        if rigid_owner:
+            # 3-ring geodesic feather across wrist/hilt boundary (dist_b == 1: 45%, 2: 78%, >=3: 100% hand)
+            rigid_set = set(rigid_owner.keys())
+            dist_b: Dict[int, int] = {}
+            fq = deque()
+            for vi in rigid_set:
+                if any(nb not in rigid_set for nb in adj[vi]):
+                    dist_b[vi] = 1
+                    fq.append(vi)
+            while fq:
+                cur = fq.popleft()
+                if dist_b[cur] >= 2:
+                    continue
+                for nb in adj[cur]:
+                    if nb in rigid_set and nb not in dist_b:
+                        dist_b[nb] = dist_b[cur] + 1
+                        fq.append(nb)
+
+            all_vgs = list(mesh_obj.vertex_groups)
+            for vi, owner in rigid_owner.items():
+                d_ring = dist_b.get(vi, 3)
+                if d_ring >= 3:
+                    final_map = {owner: 1.0}
+                else:
+                    alpha = 0.45 if d_ring == 1 else 0.78
+                    final_map = {b: (1.0 - alpha) * w for b, w in body_weights[vi].items()}
+                    final_map[owner] = final_map.get(owner, 0.0) + alpha
+                for vg in all_vgs:
+                    if vg.name not in final_map:
+                        try:
+                            vg.remove([vi])
+                        except RuntimeError:
+                            pass
+                for bname, wval in final_map.items():
+                    if wval > 1e-4:
+                        mesh_obj.vertex_groups[bname].add([vi], wval, "REPLACE")
+            meta["rigid_equip_verts"] = float(len(rigid_owner))
+
+    # Cap every vertex to top 4 bone influences and strictly normalize so Blender LBS matches UE5 GPU skinning
+    vg_idx_to_name_final = {g.index: g.name for g in mesh_obj.vertex_groups}
+    all_vgs_final = list(mesh_obj.vertex_groups)
+    for v in verts:
+        items = [(vg_idx_to_name_final[g.group], g.weight) for g in v.groups if g.group in vg_idx_to_name_final and g.weight > 1e-5]
+        if not items:
+            mesh_obj.vertex_groups[deform_bones[0][0]].add([v.index], 1.0, "REPLACE")
+            continue
+        items.sort(key=lambda kv: -kv[1])
+        kept = items[:4]
+        kept_names = {b for b, _ in kept}
+        total = sum(w for _, w in kept)
+        for vg in all_vgs_final:
+            if vg.name not in kept_names:
+                try:
+                    vg.remove([v.index])
+                except RuntimeError:
+                    pass
+        if total <= 1e-8:
+            mesh_obj.vertex_groups[kept[0][0]].add([v.index], 1.0, "REPLACE")
+        else:
+            for bname, wval in kept:
+                mesh_obj.vertex_groups[bname].add([v.index], wval / total, "REPLACE")
 
 
 def _reset_pose(arm_obj: bpy.types.Object) -> None:
@@ -782,6 +855,7 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
 
         sampled_rots: List[Tuple[int, Dict[str, Quaternion]]] = []
         raw_hips_disps: List[Vector] = []
+        prev_quats_by_bone: Dict[str, Quaternion] = {}
 
         for f in range(f_start, f_end + 1):
             bpy.context.scene.frame_set(f)
@@ -820,6 +894,10 @@ def retarget_quaternius_clips(arm_obj: bpy.types.Object, asset_id: str, meta: Di
                     w = clamp(base_w, 0.0, 1.0)
 
                 Q_final = Quaternion((1.0, 0.0, 0.0, 0.0)).slerp(Q_tgt_local, w)
+                prev_q = prev_quats_by_bone.get(tb)
+                if prev_q is not None and prev_q.dot(Q_final) < 0.0:
+                    Q_final.negate()
+                prev_quats_by_bone[tb] = Q_final.copy()
                 frame_quats[tb] = Q_final
 
             sampled_rots.append((f - f_start + 1, frame_quats))
@@ -1192,6 +1270,22 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
     main_mesh = mesh_objs[0]
     main_mesh.name = f"SK_{asset_id}_Mesh"
 
+    # UV-preserving seam weld + smooth normals so UV chart boundaries never crack or crease during skinning
+    bm = bmesh.new()
+    bm.from_mesh(main_mesh.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    for f in bm.faces:
+        f.smooth = True
+    bm.normal_update()
+    bm.to_mesh(main_mesh.data)
+    bm.free()
+    main_mesh.data.update()
+    try:
+        bpy.context.view_layer.objects.active = main_mesh
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    except Exception:
+        pass
+
     pts, height = bake_transforms_and_center(mesh_objs, archetype)
     bone_builder, anim_baker = RIG_BUILDERS[archetype]
     bone_defs, meta = bone_builder(pts, height)
@@ -1228,7 +1322,7 @@ def rig_and_animate_fbx(category: str, asset_id: str, fbx_path: str) -> None:
         bake_anim_use_all_actions=True,
         bake_anim_use_nla_strips=False,
         bake_anim_force_startend_keying=False,
-        bake_anim_simplify_factor=0.05,
+        bake_anim_simplify_factor=0.0,
         path_mode="COPY",
         embed_textures=True,
     )
